@@ -28,13 +28,24 @@ export function feedPage(db, feed, since, before, size, person) {
   const rows = db.all(selectPosts+' ORDER BY p.id DESC LIMIT ?',feed,since,before,size+1);
   const next = rows.length > size ? rows[size-1].id : null;
   if (next) rows.pop();
-  const items = rows.map(p => ({
-    ...p,
-    replies: db.all(`SELECT r.id,r.body,r.created,u.name AS author FROM replies r
-      JOIN people u ON u.id=r.author WHERE r.post=? ORDER BY r.id`,p.id),
-    reactions: db.all(`SELECT kind,COUNT(*) AS count,MAX(person=?) AS mine FROM reactions WHERE post=? GROUP BY kind`,person,p.id),
-    media: db.all('SELECT id,mime,name,digest,length(bytes) AS length FROM media WHERE post=? ORDER BY id',p.id),
-  }));
+  if (!rows.length) return {items:[],next:null};
+  const identifiers = JSON.stringify(rows.map(row=>row.id));
+  const grouped = (rows, key) => {
+    const buckets=new Map();
+    for(const {[key]:id,...row} of rows){
+      const bucket=buckets.get(id)??[];
+      bucket.push(row);
+      buckets.set(id,bucket);
+    }
+    return buckets;
+  };
+  const replies=grouped(db.all(`SELECT r.post,r.id,r.body,r.created,u.name AS author FROM replies r
+    JOIN people u ON u.id=r.author WHERE r.post IN (SELECT value FROM json_each(?)) ORDER BY r.id`,identifiers),'post');
+  const reactions=grouped(db.all(`SELECT post,kind,COUNT(*) AS count,MAX(person=?) AS mine FROM reactions
+    WHERE post IN (SELECT value FROM json_each(?)) GROUP BY post,kind`,person,identifiers),'post');
+  const media=grouped(db.all(`SELECT post,id,mime,name,digest,length(bytes) AS length FROM media
+    WHERE post IN (SELECT value FROM json_each(?)) ORDER BY id`,identifiers),'post');
+  const items=rows.map(p=>({...p,replies:replies.get(p.id)??[],reactions:reactions.get(p.id)??[],media:media.get(p.id)??[]}));
   return {items,next};
 }
 

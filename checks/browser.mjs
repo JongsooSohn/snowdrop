@@ -1,0 +1,80 @@
+import assert from 'node:assert/strict';
+import { mkdir, readFile } from 'node:fs/promises';
+import { chromium, request } from 'playwright';
+import { startServer } from '../server/index.mjs';
+
+const origin='http://127.0.0.1:3000';
+const server=await startServer({port:3000,host:'127.0.0.1',origin,path:':memory:',
+  secret:'browser-test-only-not-a-production-secret',adminEmail:'ops@example.test',adminPassword:'test-only-operations-password'});
+const browser=await chromium.launch();
+const admin=await request.newContext({baseURL:origin,extraHTTPHeaders:{Origin:origin}});
+const post=async (path,data)=>{
+  const response=await admin.post('/api'+path,{data});
+  assert.ok(response.ok(),path+' '+response.status()+' '+await response.text());
+  return response.json();
+};
+const shots='screenshots';
+await mkdir(shots,{recursive:true});
+try {
+  await post('/login',{email:'ops@example.test',password:'test-only-operations-password'});
+  const {id:team}=await post('/admin/channels',{name:'어라운드',kind:'team'});
+  await post('/admin/recruitment',{channel:team,parts:['보컬','베이스'],published:true});
+  const desktop=await browser.newPage({viewport:{width:1440,height:960},colorScheme:'dark'});
+  await desktop.goto(origin);
+  await desktop.getByRole('heading',{name:'모집 중인 팀'}).waitFor();
+  await desktop.getByText('어라운드',{exact:true}).waitFor();
+  assert.equal(await desktop.locator('.hero img').evaluate(img=>img.complete&&img.naturalWidth>0),true);
+  await desktop.screenshot({path:shots+'/public-desktop.png',fullPage:true});
+  await desktop.close();
+
+  const mobile=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,colorScheme:'dark'});
+  const errors=[];
+  mobile.on('pageerror',error=>errors.push(error.message));
+  await mobile.goto(origin);
+  await mobile.getByRole('link',{name:'지원하기 →'}).click();
+  await mobile.getByRole('heading',{name:'회원가입 신청'}).waitFor();
+  await mobile.getByLabel('이메일').fill('member@example.test');
+  await mobile.getByLabel('비밀번호').fill('test-only-user-password');
+  await mobile.getByLabel('이름',{exact:true}).fill('디자인 검증 회원');
+  await mobile.getByLabel('생년월일').fill('1990-01-01');
+  await mobile.getByLabel('연락처').fill('010-0000-0000');
+  await mobile.getByLabel('거주지역').fill('수원');
+  await mobile.getByLabel('보컬',{exact:true}).check();
+  await mobile.getByLabel('수',{exact:true}).check();
+  await mobile.getByLabel('가입 심사와 회원 관리를 위한 신청 정보 제공에 동의합니다.').check();
+  await mobile.getByRole('button',{name:'가입 신청 보내기'}).click();
+  await mobile.getByRole('heading',{name:'가입 승인 대기'}).waitFor();
+  const staff=await (await admin.get('/api/admin')).json();
+  const person=staff.people.find(p=>p.email==='member@example.test');
+  await post('/admin/people/'+person.id,{status:'active',assignRequested:true});
+  const session=await (await admin.get('/api/session')).json();
+  const feed=session.channels.find(c=>c.id===team).feeds[0].id;
+  for(let i=1;i<=24;i++) await post('/feed/'+feed,{text:'합주 이야기 '+i});
+  await post('/posts/24/pin',{enabled:true});
+  const firstPhoto=await readFile('web/band.webp');
+  await post('/feed/'+feed,{text:'다음 합주 때는 엔딩부터 맞춰봐요.',file:{name:'합주 사진',mime:'image/webp',data:firstPhoto.toString('base64')}});
+  const prefetched=mobile.waitForRequest(req=>req.url().includes('/api/feed/'+feed+'?before='));
+  await mobile.goto(origin+'/#/channels/'+team);
+  await mobile.getByRole('heading',{name:'어라운드'}).waitFor();
+  await mobile.getByText('다음 합주 때는 엔딩부터 맞춰봐요.').waitFor();
+  await prefetched;
+  await mobile.getByRole('img',{name:'합주 사진'}).waitFor();
+  await mobile.screenshot({path:shots+'/team-mobile.png'});
+  await mobile.locator('#next').scrollIntoViewIfNeeded();
+  await mobile.getByText('합주 이야기 1',{exact:true}).waitFor();
+  await mobile.getByRole('link',{name:'내 정보',exact:true}).last().click();
+  await mobile.getByText('환경설정',{exact:true}).click();
+  await mobile.getByLabel('화면 모드').selectOption('light');
+  await mobile.getByLabel('글자 크기').selectOption('largest');
+  await mobile.getByRole('button',{name:'설정 저장'}).click();
+  assert.equal(await mobile.locator('html').getAttribute('data-theme'),'light');
+  assert.equal(await mobile.locator('html').getAttribute('data-size'),'largest');
+  assert.ok(await mobile.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
+  assert.deepEqual(errors,[]);
+  await mobile.screenshot({path:shots+'/preferences-mobile.png'});
+  console.log('Browser passed: recruitment → application → approval, channel prefetch and scroll, theme/text settings.');
+} finally {
+  await admin.dispose();
+  await browser.close();
+  await new Promise(resolve=>{server.close(resolve);server.closeAllConnections();});
+}

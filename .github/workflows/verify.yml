@@ -15,6 +15,18 @@ jobs:
       - run: npm test
       - name: Check client JavaScript
         run: for file in web/*.js; do node --check "$file" || exit; done
+      - name: Install browser tooling
+        run: |
+          npm install --no-save --no-package-lock playwright@1.60.0
+          npx playwright install --with-deps chromium
+      - name: Verify a member journey in Chromium
+        run: node checks/browser.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: snowdrop-browser-screens
+          path: screenshots/
+          if-no-files-found: ignore
   android:
     runs-on: ubuntu-latest
     steps:

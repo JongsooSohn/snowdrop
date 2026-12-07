@@ -13,7 +13,9 @@ import { addMember } from './community.mjs';
 const assets = new Map();
 for (const [file, type] of Object.entries({
   'index.html':'text/html', 'style.css':'text/css', 'app.js':'text/javascript',
-  'band.webp':'image/webp', 'cache.js':'text/javascript','views.js':'text/javascript','admin.js':'text/javascript',
+  'band.webp':'image/webp','channel-cover.webp':'image/webp',
+  'icon-home.svg':'image/svg+xml','icon-channels.svg':'image/svg+xml','icon-calendar.svg':'image/svg+xml',
+  'icon-songs.svg':'image/svg+xml','icon-account.svg':'image/svg+xml','solar-icons-license.txt':'text/plain', 'cache.js':'text/javascript','views.js':'text/javascript','admin.js':'text/javascript',
 })) {
   const raw = readFileSync(new URL('../web/'+file,import.meta.url));
   assets.set('/'+file,{raw,gzip:gzipSync(raw),type,tag:'"'+createHash('sha256').update(raw).digest('hex')+'"'});
@@ -46,7 +48,7 @@ export async function startServer(options = {}) {
       response.setHeader('Referrer-Policy','same-origin');
       response.setHeader('X-Frame-Options','DENY');
       response.setHeader('Content-Security-Policy',
-        "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob:; media-src 'self' blob:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+        "default-src 'self'; script-src 'self'; style-src 'self' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self' blob:; media-src 'self' blob:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
       try {
         const requestUrl=new URL(request.url,origin);
         if(requestUrl.pathname.startsWith('/api/')) {

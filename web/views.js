@@ -12,11 +12,11 @@
     const {settings:s,recruitment=[]}=info;
     return `<header class="mast public-mast"><a class="brand" href="#/">Snowdrop</a><nav aria-label="홈페이지"><a href="#about">소개</a><a href="#facts">기본정보</a><a href="#recruitment">팀 모집</a><a href="#location">오시는 길</a></nav><a class="inline" href="#/login">로그인</a></header>
       <main class="wrap landing" id="main">
-      <section id="about" class="hero"><div><p class="eyebrow">SNOWDROP BAND CLUB</p><h1>함께 연주하는<br>즐거움.</h1><p class="intro">${esc(s.about)}</p><a class="primary" href="#/apply">회원가입 신청 <span aria-hidden="true">→</span></a></div><img src="/band.webp" width="1200" height="800" fetchpriority="high" alt="무대에서 함께 연주하는 밴드"></section>
+      <section id="about" class="hero"><div><h1>함께 연주하는<br>즐거움.</h1><p class="intro">${esc(s.about)}</p><a class="primary" href="#/apply">회원가입 신청</a></div><img src="/band.webp" width="1200" height="800" fetchpriority="high" alt="무대에서 함께 연주하는 밴드"></section>
       <section id="facts" class="landing-section"><h2>숫자로 보는 스노우드롭</h2><dl class="facts"><div><dt>함께하는 회원</dt><dd>${esc(s.publicMembers)}</dd></div><div><dt>밴드 팀</dt><dd>${esc(s.publicTeams)}</dd></div><div><dt>합주 공간</dt><dd>3개</dd></div></dl></section>
       <section id="recruitment" class="landing-section"><h2>모집 중인 팀</h2>${recruitment.length?`<ul class="recruit-list">${recruitment.map(r=>`<li><div><strong>${esc(r.name)}</strong>${r.description?`<p>${esc(r.description)}</p>`:''}</div><div class="pills">${r.parts.map(x=>`<span>${esc(x)}</span>`).join('')}</div><a class="inline" href="#/apply/${r.id}">지원하기 →</a></li>`).join('')}</ul>`:empty('현재 공개된 모집 공고가 없습니다. 일반 회원으로 가입을 신청할 수 있습니다.')}</section>
       <section id="location" class="landing-section"><h2>찾아오시는 길</h2><div class="location"><div><strong>${esc(s.location)}</strong><p>합주 공간 H · R · 2F</p></div>${s.siteMap?`<a class="secondary" href="${esc(s.siteMap)}" target="_blank" rel="noopener">길찾기 ↗</a>`:''}</div></section>
-      <section class="landing-section join"><h2>다음 합주, 함께할까요?</h2><p>가입 신청 후 운영진의 승인을 거쳐 활동할 수 있습니다.</p><div class="actions"><a class="primary" href="#/apply">회원가입 신청 →</a><a class="inline" href="#/login">회원 로그인</a></div></section>
+      <section class="landing-section join"><h2>다음 합주, 함께할까요?</h2><p>가입 신청 후 운영진의 승인을 거쳐 활동할 수 있습니다.</p><div class="actions"><a class="primary" href="#/apply">회원가입 신청</a><a class="inline" href="#/login">회원 로그인</a></div></section>
       </main><footer class="wrap footer"><strong>Snowdrop</strong><span>수원 · 인계동</span></footer>`;
   }
   function publicForm(view,info,hire) {
@@ -38,13 +38,14 @@
     <button class="primary" type="submit">${login?'로그인':'가입 신청 보내기'}</button></form>
     <p><a class="inline" href="#/${login?'apply':'login'}">${login?'가입 신청하기':'이미 신청하셨나요? 로그인'}</a></p></main>`;
   }
+  const navIcon = (to) => `<span class="nav-icon nav-${to}" aria-hidden="true"></span>`;
   const destinations=[['home','홈'],['channels','채널'],['calendar','합주 일정'],['songs','선곡'],['account','내 정보']];
   function shell(user,view,channels,content,channel=0) {
     const active=user.status==='active';
     return `<header class="mast member-mast"><a class="brand" href="#/home">Snowdrop</a><span class="user-chip">${esc(user.name)}</span></header>
-      <div class="member-layout wrap">${active?`<aside class="sidebar"><nav aria-label="주 메뉴">${destinations.map(([to,label])=>`<a class="${view===to||to==='channels'&&view==='channel'?'selected':''}" href="#/${to}">${label}</a>`).join('')}${user.role==='admin'?'<a href="#/admin">운영진</a>':''}</nav><nav aria-label="내 채널"><h2>내 채널</h2>${channels.map(c=>`<a class="${c.id===channel?'selected':''}" href="#/channels/${c.id}">${esc(c.name)}</a>`).join('')}</nav></aside>`:''}
+      <div class="member-layout wrap">${active?`<aside class="sidebar"><nav aria-label="주 메뉴">${destinations.map(([to,label])=>`<a class="${view===to||to==='channels'&&view==='channel'?'selected':''}" href="#/${to}">${navIcon(to)}<span>${label}</span></a>`).join('')}${user.role==='admin'?'<a href="#/admin">운영진</a>':''}</nav><nav aria-label="내 채널"><h2>내 채널</h2>${channels.map(c=>`<a class="${c.id===channel?'selected':''}" href="#/channels/${c.id}">${esc(c.name)}</a>`).join('')}</nav></aside>`:''}
       <main class="member-content" id="main">${content}</main></div>
-      ${active?`<nav class="bottom-nav" aria-label="주 메뉴">${destinations.map(([to,label])=>`<a class="${view===to||to==='channels'&&view==='channel'?'selected':''}" href="#/${to}">${label}</a>`).join('')}</nav>`:''}`;
+      ${active?`<nav class="bottom-nav" aria-label="주 메뉴">${destinations.map(([to,label])=>`<a class="${view===to||to==='channels'&&view==='channel'?'selected':''}" href="#/${to}">${navIcon(to)}<span>${label}</span></a>`).join('')}</nav>`:''}`;
   }
   function media(item,archive=0) {
     const src='/api/media/'+item.id+(archive?'?archive='+archive:'');
@@ -62,13 +63,13 @@
       ${p.replies.length?`<ul class="replies">${p.replies.map(r=>`<li><strong>${esc(r.author)}</strong> ${esc(r.body)}</li>`).join('')}</ul>`:''}
       ${archive?'':`<form class="reply" data-form="reply" data-value="${p.id}"><input name="text" maxlength="1200" required aria-label="댓글" placeholder="댓글 남기기"><button type="submit" class="secondary">등록</button></form>`}</article>`;
   }
-  function channelView(c,tab,feed,manager) {
-    const route='#/channels/'+c.id;
+  function channelView(c,tab,feed,manager,home=false) {
+    const route=home?'#/home':'#/channels/'+c.id;
     return `<div class="channel-banner"><p>${c.kind==='main'?'메인 채널':c.kind==='team'?'팀 채널':'채널'}</p><h1>${esc(c.name)}</h1></div>
-      <nav class="tabs" aria-label="채널 메뉴">${[['feed','피드'],['gallery','갤러리'],['calendar','캘린더'],['polls','투표'],...(manager?[['manage','관리']]:[])].map(([t,label])=>`<a class="${tab===t?'selected':''}" href="${route}/${t}">${label}</a>`).join('')}</nav>
-      ${tab==='feed'?`<div class="feed-tools no-print"><label class="field compact">피드<select id="feed-switch">${c.feeds.map(f=>`<option value="${f.id}" ${f.id===feed?'selected':''}>${esc(f.name)}</option>`).join('')}</select></label><a class="secondary" href="#/songs/share/${feed}">선곡 제안</a></div>
+      <nav class="tabs channel-tabs" aria-label="채널 메뉴">${[['feed','피드'],['gallery','갤러리'],['calendar','캘린더'],['polls','투표'],...(manager?[['manage','관리']]:[])].map(([t,label])=>`<a class="${tab===t?'selected':''}" href="${route}/${t}">${label}</a>`).join('')}</nav>
+      ${tab==='feed'?`<div class="feed-layout ${home?'has-context':''}"><section class="feed-stream"><div class="feed-tools no-print"><label class="field compact">피드<select id="feed-switch">${c.feeds.map(f=>`<option value="${f.id}" ${f.id===feed?'selected':''}>${esc(f.name)}</option>`).join('')}</select></label><a class="secondary" href="#/songs/share/${feed}">선곡 제안</a></div>
       <div id="pinned"></div><section id="feed-results" class="stack" aria-label="게시글"></section><div id="next" class="page-sentinel"></div>
-      <form class="composer no-print" data-form="post" data-value="${feed}"><label class="attach">첨부<input name="file" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm"></label><input name="text" maxlength="3000" placeholder="${esc(c.name)}에 메시지 보내기" aria-label="메시지"><button type="submit" class="primary">보내기</button></form>`:`<section id="channel-content"></section>`}`;
+      <form class="composer no-print" data-form="post" data-value="${feed}"><label class="attach">첨부<input name="file" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm"></label><input name="text" maxlength="3000" placeholder="${esc(c.name)}에 메시지 보내기" aria-label="메시지"><button type="submit" class="primary">보내기</button></form></section>${home?'<aside id="feed-context" class="feed-context" aria-label="다가오는 합주"></aside>':''}</div>`:`<section id="channel-content"></section>`}`;
   }
   function rangeNav(mode,from,until,channel,mine) {
     return `<div class="actions calendar-nav">
@@ -91,4 +92,12 @@
       <div id="review-${s.id}"></div></article>`;
   }
 
-export { esc, heading, button, field, select, checks, empty, hour, fmt, publicHome, publicForm, shell, media, feedPost, channelView, rangeNav, calendarGrid, pollView, songItem };
+
+  function upcomingPanel(events) {
+    const entries=events.slice(0,4).map(event=>{
+      const date=new Intl.DateTimeFormat('ko-KR',{month:'numeric',day:'numeric',weekday:'short',timeZone:'UTC'}).format(new Date(event.day+'T00:00:00Z'));
+      return `<li><strong>${esc(event.title)}</strong><span>${esc(date)} · ${hour(event.start)} · ${esc(event.room??'')}</span></li>`;
+    }).join('');
+    return `<section class="feed-context-panel"><h2>다가오는 합주</h2>${entries?`<ul>${entries}</ul>`:empty('예정된 합주가 없습니다.')}<a href="#/calendar" class="inline">전체 합주 일정 보기</a></section>`;
+  }
+export { upcomingPanel, esc, heading, button, field, select, checks, empty, hour, fmt, publicHome, publicForm, shell, media, feedPost, channelView, rangeNav, calendarGrid, pollView, songItem };

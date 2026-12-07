@@ -1,5 +1,5 @@
 import { read,send,page,setCacheScope,archiveCache,archiveBlob,restoreBlob } from './cache.js';
-import { esc,heading,button,field,select,empty,hour,fmt,publicHome,publicForm,shell,media,feedPost,channelView,rangeNav,calendarGrid,pollView,songItem } from './views.js';
+import { esc,heading,button,field,select,empty,hour,fmt,publicHome,publicForm,shell,media,feedPost,channelView,rangeNav,calendarGrid,pollView,songItem,upcomingPanel } from './views.js';
 import { adminView,memberTools,states } from './admin.js';
 
   const root=document.querySelector('#app');
@@ -163,6 +163,13 @@ import { adminView,memberTools,states } from './admin.js';
     }
     return {days:span,from:span.find(d=>d.key).key,until:span.at(-1).key};
   }
+  async function showUpcoming(token) {
+    const from=dateToday();
+    const end=new Date(from);
+    end.setUTCDate(end.getUTCDate()+8);
+    const events=await page('/calendar?from='+dateKey(from)+'&until='+dateKey(end),{ttl:30_000});
+    if(token===renderVersion&&byId('feed-context')) byId('feed-context').innerHTML=upcomingPanel(events.filter(e=>e.kind==='rehearsal'));
+  }
   async function renderCalendar(target,channel,token) {
     const {days,from,until}=dates();
     const path='/calendar?from='+from+'&until='+until+(channel?'&channel='+channel:'');
@@ -203,6 +210,7 @@ import { adminView,memberTools,states } from './admin.js';
     if(!account.user && ['about','facts','recruitment','location'].includes(name)) return {name:'landing',anchor:name};
     if(name==='login'||name==='apply') return {name,id:Number(id)};
     if(!account.user) return {name:'landing'};
+    if(name==='home'&&account.user.status==='active') return {name:'home',tab:id||'feed',feed:Number(tab)};
     if(name==='archive') return {name,id:Number(id)};
     if(name==='account'||account.user.status!=='active') return {name:'account'};
     if(name==='channels'&&id) return {name:'channel',id:Number(id),tab:tab||'feed',feed:Number(feed)};
@@ -234,23 +242,28 @@ import { adminView,memberTools,states } from './admin.js';
     }
     const user=account.user;
     const channels=account.channels;
-    if(view.name==='channel') {
-      const channel=channels.find(c=>c.id===view.id);
+    const main=channels.find(c=>c.kind==='main');
+    const home=view.name==='home';
+    if(view.name==='channel'||home&&main) {
+      const channel=home?main:channels.find(c=>c.id===view.id);
+      const tab=view.tab||'feed';
       if(!channel){location.hash='#/channels';return;}
       const feed=channel.feeds.find(f=>f.id===view.feed)?.id??channel.feeds[0]?.id;
       view.feed=feed;
+      view.id=channel.id;
       const manager=user.role==='admin'||channel.membership==='manager';
-      memberContent(user,'channel',channelView(channel,view.tab,feed,manager),channel.id);
-      if(view.tab==='feed') {
+      memberContent(user,home?'home':'channel',channelView(channel,tab,feed,manager,home),channel.id);
+      if(tab==='feed') {
         void attachPager({path:'/feed/'+feed,make:p=>feedPost(p,{manager}),results:'feed-results',kind:'feed',token});
-      } else if(view.tab==='gallery'){
+        if(home&&matchMedia('(min-width: 69rem)').matches) void showUpcoming(token).catch(()=>{});
+      } else if(tab==='gallery'){
         byId('channel-content').innerHTML='<div id="gallery" class="gallery"></div><div id="next" class="page-sentinel"></div>';
         void attachPager({path:'/channels/'+channel.id+'/gallery',make:item=>media(item),results:'gallery',kind:'gallery',token});
-      } else if(view.tab==='calendar') await renderCalendar('channel-content',channel.id,token);
-      else if(view.tab==='polls'){
+      } else if(tab==='calendar') await renderCalendar('channel-content',channel.id,token);
+      else if(tab==='polls'){
         const polls=await page('/channels/'+channel.id+'/polls',{ttl:0});
         if(token===renderVersion) byId('channel-content').innerHTML=pollView(polls);
-      } else if(view.tab==='manage'&&manager){
+      } else if(tab==='manage'&&manager){
         const data=await read('/channels/'+channel.id+'/members');
         if(token===renderVersion) byId('channel-content').innerHTML=memberTools(channel.id,data);
       } else if(token===renderVersion) byId('channel-content').innerHTML=empty('이 메뉴를 이용할 수 없습니다.');
@@ -476,7 +489,7 @@ import { adminView,memberTools,states } from './admin.js';
   root.addEventListener('change',(event)=>{
     const {target}=event;
     if(target.id==='mine'){cal.mine=target.checked;void refresh();}
-    if(target.id==='feed-switch')location.hash='#/channels/'+view.id+'/feed/'+target.value;
+    if(target.id==='feed-switch')location.hash=(view.name==='home'?'#/home':'#/channels/'+view.id)+'/feed/'+target.value;
     if(target.closest('[data-form="preferences"]')){
       document.documentElement.dataset.theme=target.form.elements.theme.value;
       document.documentElement.dataset.size=target.form.elements.font.value;

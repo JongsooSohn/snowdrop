@@ -62,6 +62,12 @@ try {
   await mobile.screenshot({path:shots+'/team-mobile.png'});
   await mobile.locator('#next').scrollIntoViewIfNeeded();
   await mobile.getByText('합주 이야기 1',{exact:true}).waitFor();
+  await mobile.getByRole('link',{name:'홈',exact:true}).last().click();
+  await mobile.getByRole('heading',{name:'스노우드롭',exact:true}).waitFor();
+  await mobile.locator('.channel-tabs').getByRole('link',{name:'갤러리',exact:true}).click();
+  await mobile.waitForURL('**/#/home/gallery');
+  await mobile.locator('.channel-tabs').getByRole('link',{name:'피드',exact:true}).click();
+  await mobile.waitForURL('**/#/home/feed');
   await mobile.getByRole('link',{name:'내 정보',exact:true}).last().click();
   await mobile.getByText('환경설정',{exact:true}).click();
   await mobile.getByLabel('화면 모드').selectOption('light');

@@ -427,3 +427,55 @@ body:has(.landing,.public-form),#app:has(.landing,.public-form){background:#fff}
 .ops-status[data-state=active]{background:var(--tint);color:var(--accent)}
 .preview-strip .preview-links{display:flex;align-items:center;justify-content:flex-end;gap:.8rem;flex-wrap:wrap}
 @media(max-width:30rem){.preview-strip:has(.preview-links){align-items:flex-start;gap:.4rem .75rem;flex-wrap:wrap}.preview-strip .preview-links{justify-content:flex-start}}
+
+/* Night palette and channel navigation. Public pages set their own light palette. */
+:root{
+  --night-canvas:#16171d;
+  --night-panel:#1d1d26;
+  --night-line:#3b3443;
+  --night-ink:#f4f2f7;
+  --night-muted:#bdb9c8;
+  --night-accent:#decbfa;
+  --night-tint:#30273d;
+  --night-soft:#24202c;
+}
+:root[data-theme=dark]{
+  --bg:var(--night-canvas);--panel:var(--night-panel);--ink:var(--night-ink);
+  --muted:var(--night-muted);--line:var(--night-line);--accent:var(--night-accent);
+  --tint:var(--night-tint);--soft:var(--night-soft);
+}
+@media(prefers-color-scheme:dark){
+  :root[data-theme=system]{
+    --bg:var(--night-canvas);--panel:var(--night-panel);--ink:var(--night-ink);
+    --muted:var(--night-muted);--line:var(--night-line);--accent:var(--night-accent);
+    --tint:var(--night-tint);--soft:var(--night-soft);
+  }
+}
+.member-layout .channel-banner::before{
+  background:linear-gradient(95deg,rgba(22,18,30,.86),rgba(25,21,39,.2) 80%),
+    radial-gradient(ellipse at 72% 4%,rgba(144,89,231,.47),transparent 66%);
+}
+.member-layout .channel-banner::after{
+  content:"";
+  position:absolute;
+  z-index:-1;
+  inset:0;
+  pointer-events:none;
+  background:repeating-linear-gradient(128deg,transparent 0 6px,rgba(220,197,255,.035) 7px 8px,transparent 9px 16px);
+  mask-image:linear-gradient(100deg,transparent 40%,#000);
+}
+.member-layout .channel-banner h1{font-weight:590}
+.member-layout .channel-banner p{color:#e5d4fc}
+.member-layout .channel-tabs{column-gap:0}
+.member-layout .channel-tabs a{
+  border-radius:0;
+  border-bottom:2px solid transparent;
+  font-weight:630;
+}
+.member-layout .channel-tabs a.selected{
+  border-bottom-color:var(--workspace-accent);
+  color:var(--workspace-accent);
+}
+.member-layout .feed-tools .secondary:hover{border-color:var(--workspace-accent);color:var(--workspace-accent)}
+.member-layout .feed-stream .pin{border-inline-start:2px solid var(--workspace-accent);border-radius:.35rem}
+#app:has(.member-layout) .bottom-nav{background:var(--panel)}

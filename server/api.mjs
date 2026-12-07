@@ -143,7 +143,8 @@ export function createApi(db, config) {
     const person = db.transaction(()=>{
       if (selected && !db.one('SELECT id FROM recruitment WHERE id=? AND published=1',selected.id)) fail(409,'이 모집은 종료되었습니다.');
       if (db.one('SELECT id FROM people WHERE email=?',email)) fail(409,'이미 등록된 이메일입니다.');
-      return changedId(db.run('INSERT INTO people(email,name,password,application) VALUES(?,?,?,?)',email,name,password,JSON.stringify(application)));
+      return changedId(db.run('INSERT INTO people(email,name,password,application,settings) VALUES(?,?,?,?,?)',
+        email,name,password,JSON.stringify(application),JSON.stringify({theme:'dark',font:'normal'})));
     });
     createSession(db,response,person,config.secure);
     return {status:'pending'};

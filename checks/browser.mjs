@@ -39,7 +39,7 @@ try {
   assert.ok(Math.abs(gutter.original-gutter.short)<1);
   await desktop.close();
 
-  const mobile=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,colorScheme:'dark'});
+  const mobile=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,colorScheme:'light'});
   const errors=[];
   mobile.on('pageerror',error=>errors.push(error.message));
   await mobile.goto(origin);
@@ -76,6 +76,9 @@ try {
   await mobile.getByText('합주 이야기 1',{exact:true}).waitFor();
   await mobile.getByRole('link',{name:'홈',exact:true}).last().click();
   await mobile.getByRole('heading',{name:'스노우드롭',exact:true}).waitFor();
+  assert.equal(await mobile.locator('html').getAttribute('data-theme'),'dark');
+  assert.equal(await mobile.locator('body').evaluate(element=>getComputedStyle(element).backgroundColor),'rgb(22, 23, 29)');
+  await mobile.screenshot({path:shots+'/home-dark-mobile.png'});
   await mobile.locator('.channel-tabs').getByRole('link',{name:'갤러리',exact:true}).click();
   await mobile.waitForURL('**/#/home/gallery');
   await mobile.locator('.channel-tabs').getByRole('link',{name:'피드',exact:true}).click();

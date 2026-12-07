@@ -13,9 +13,9 @@ import { addMember } from './community.mjs';
 const assets = new Map();
 for (const [file, type] of Object.entries({
   'index.html':'text/html', 'style.css':'text/css', 'app.js':'text/javascript',
-  'band.webp':'image/webp','channel-cover.webp':'image/webp',
+  'band.webp':'image/webp', 'daylight.webp':'image/webp','channel-cover.webp':'image/webp',
   'icon-home.svg':'image/svg+xml','icon-channels.svg':'image/svg+xml','icon-calendar.svg':'image/svg+xml',
-  'icon-songs.svg':'image/svg+xml','icon-account.svg':'image/svg+xml','solar-icons-license.txt':'text/plain', 'cache.js':'text/javascript','views.js':'text/javascript','admin.js':'text/javascript',
+  'icon-songs.svg':'image/svg+xml','icon-account.svg':'image/svg+xml','solar-icons-license.txt':'text/plain', 'cache.js':'text/javascript','views.js':'text/javascript', 'song-finder.js':'text/javascript','admin.js':'text/javascript',
 })) {
   const raw = readFileSync(new URL('../web/'+file,import.meta.url));
   assets.set('/'+file,{raw,gzip:gzipSync(raw),type,tag:'"'+createHash('sha256').update(raw).digest('hex')+'"'});

@@ -25,6 +25,17 @@ try {
   await desktop.getByText('어라운드',{exact:true}).waitFor();
   await desktop.waitForFunction(()=>{const img=document.querySelector('.hero img');return Boolean(img?.complete&&img.naturalWidth);});
   await desktop.screenshot({path:shots+'/public-desktop.png',fullPage:true});
+  const gutter=await desktop.evaluate(()=>{
+    const page=document.querySelector('.public-mast');
+    const original=page.getBoundingClientRect().left;
+    const body=document.querySelector('.landing');
+    body.hidden=true;
+    const short=page.getBoundingClientRect().left;
+    body.hidden=false;
+    return {original,short,policy:getComputedStyle(document.documentElement).scrollbarGutter};
+  });
+  assert.equal(gutter.policy,'stable both-edges');
+  assert.ok(Math.abs(gutter.original-gutter.short)<1);
   await desktop.close();
 
   const mobile=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,colorScheme:'dark'});
@@ -78,6 +89,20 @@ try {
   assert.ok(await mobile.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
   assert.deepEqual(errors,[]);
   await mobile.screenshot({path:shots+'/preferences-mobile.png'});
+  await mobile.route('**/api/catalog/options',route=>route.fulfill({json:{genres:['인디 록'],moods:['경쾌한']}}));
+  await mobile.route('**/api/catalog?*',route=>{
+    const query=new URL(route.request().url()).searchParams;
+    const song={id:7,title:'테스트 곡',artist:'테스트 밴드',metadata:{genres:['인디 록'],parts:['드럼']}};
+    const items=query.get('q')==='검색 결과 없음'?[]:[song];
+    return route.fulfill({json:{items,total:items.length,next:null}});
+  });
+  await mobile.getByRole('link',{name:'선곡',exact:true}).last().click();
+  await mobile.getByRole('heading',{name:'테스트 곡',exact:true}).waitFor();
+  const query=mobile.getByRole('searchbox',{name:'곡 또는 아티스트'});
+  await query.fill('검색 결과 없음');
+  await mobile.getByText('조건에 맞는 곡이 없습니다.',{exact:false}).waitFor();
+  await mobile.getByRole('button',{name:'필터 초기화'}).click();
+  await mobile.getByRole('heading',{name:'테스트 곡',exact:true}).waitFor();
   console.log('Browser passed: recruitment → application → approval, channel prefetch and scroll, theme/text settings.');
 } finally {
   await admin.dispose();

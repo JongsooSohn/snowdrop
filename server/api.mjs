@@ -1,3 +1,4 @@
+import { getCatalog, getCatalogOptions } from './catalog-source.mjs';
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { hashPassword, authenticate, emailAddress, session, createSession, clearSession } from './auth.mjs';
 import { addMember, channelAccess, feedPage, freezeChannel, visiblePost } from './community.mjs';
@@ -280,6 +281,25 @@ export function createApi(db, config) {
     const pick=integer(body.choice,0,JSON.parse(p.options).length-1);
     db.run('INSERT INTO votes VALUES(?,?,?) ON CONFLICT(poll,person) DO UPDATE SET choice=excluded.choice',p.id,user.id,pick);
     return {okay:true};
+  });
+  get('/catalog/options','active',async()=>{
+    try {return await getCatalogOptions();}
+    catch {fail(503,'선곡 필터를 불러오지 못했습니다. 다시 시도해 주세요.');}
+  });
+  get('/catalog','active',async({query,user,request})=>{
+    let result;
+    try {result=await getCatalog(query);}
+    catch {fail(503,'선곡 카탈로그에 연결할 수 없습니다. 잠시 뒤 다시 시도해 주세요.');}
+    const current=session(db,request);
+    if(current?.id!==user.id||current.status!=='active')fail(403,'활동 중인 회원만 이용할 수 있습니다.');
+    const items=db.transaction(()=>result.items.map(item=>{
+      db.run(`INSERT INTO songs(title,artist,genre,difficulty,url,metadata) VALUES(?,?,?,?,?,?)
+        ON CONFLICT(title,artist) DO NOTHING`,item.title,item.artist,item.genre,item.difficulty,'',JSON.stringify(item.metadata));
+      const saved=db.one(`SELECT s.id, EXISTS(SELECT 1 FROM song_stars st WHERE st.song=s.id AND st.person=?) AS starred
+        FROM songs s WHERE s.title=? AND s.artist=?`,user.id,item.title,item.artist);
+      return {...item,...saved};
+    }));
+    return {...result,items};
   });
   get('/songs','active',({query,user})=>{
     const term=text(query.get('q')??'',100,false).replace(/[\\%_]/g,x=>'\\'+x);

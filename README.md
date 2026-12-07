@@ -37,3 +37,7 @@ node server/import-catalog.mjs /path/to/sheets.sqlite3 /data/snowdrop.sqlite
 ```
 
 Snowdrop 회원의 찜·추천평·팀 피드 제안은 Snowdrop 데이터베이스에 저장합니다.
+
+## 실시간 선곡 카탈로그
+
+회원 선곡 검색은 기존 Cloudflare Pages의 공개 카탈로그 API를 통해 조회합니다. 검색 조건만 전달하며, 로그인 정보·추천평·찜 기록은 전달하지 않습니다. 최초로 조회한 곡의 공개 메타데이터는 기존 Snowdrop 곡과 연결하거나 SQLite에 등록하여 찜·추천평·피드 제안에 쓸 수 있게 합니다. 악보 파일, 관리자 전용 파일 참조, 사용자 기록은 가져오지 않습니다.

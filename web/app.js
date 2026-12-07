@@ -1,5 +1,6 @@
+import {mountSongFinder,queryFor,api as finderApi} from './song-finder.js';
 import { read,send,page,setCacheScope,archiveCache,archiveBlob,restoreBlob } from './cache.js';
-import { esc,heading,button,field,select,empty,hour,fmt,publicHome,publicForm,shell,media,feedPost,channelView,rangeNav,calendarGrid,pollView,songItem,upcomingPanel } from './views.js';
+import { esc,heading,button,field,select,empty,hour,fmt,publicHome,publicForm,shell,media,feedPost,channelView,rangeNav,calendarGrid,pollView,upcomingPanel } from './views.js';
 import { adminView,memberTools,states } from './admin.js';
 
   const root=document.querySelector('#app');
@@ -16,7 +17,8 @@ import { adminView,memberTools,states } from './admin.js';
   const archiveUrls=new Set();
   let feedbackTimer;
   let cal={mode:'week',shift:0,mine:false};
-  let songFilter={q:'',only:''};
+  let unmountFinder;
+  let renderedRoute='';
   let schedulePreview;
   const defaultInfo={settings:{about:'스노우드롭은 수원에서 함께 합주하고 무대에 오르는 직장인 밴드 동호회입니다.',location:'경기도 수원시 인계동',publicMembers:'약 80명',publicTeams:'16개'},recruitment:[],parts:[],days:[],genres:[]};
   const notify=(text)=>{
@@ -57,6 +59,9 @@ import { adminView,memberTools,states } from './admin.js';
   }
   function memberContent(user,name,content,channel) {
     root.innerHTML=shell(user,name,account.channels,content,channel);
+    const route=location.hash.split('/').slice(0,2).join('/');
+    if(route!==renderedRoute) document.getElementById('main')?.classList.add('content-enter');
+    renderedRoute=route;
   }
   function resetPager(){
     pagerObserver?.disconnect();
@@ -220,6 +225,7 @@ import { adminView,memberTools,states } from './admin.js';
   }
   async function render() {
     const token=++renderVersion;
+    unmountFinder?.();unmountFinder=null;
     resetPager();
     view=loadView();
     if(!account.user) {
@@ -286,9 +292,25 @@ import { adminView,memberTools,states } from './admin.js';
       await renderCalendar('calendar',0,token);
     } else if(view.name==='songs'){
       const currentFeed=view.feed;
-      memberContent(user,'songs',heading('선곡 도우미',currentFeed?'팀 피드에 제안할 곡을 찾아보세요.':'합주할 곡을 찾아보고 추천평을 남겨보세요.')+
-        `<form class="actions" data-form="song-filter">${field('q','곡 검색',`value="${esc(songFilter.q)}" placeholder="곡 제목 · 아티스트 · 장르" maxlength="100"`)}${select('part','악보 파트',[['','전체'],...['일렉기타','통기타','베이스','보컬','건반','드럼'].map(p=>[p,p])]).replace('value="'+(songFilter.part??'')+'"','value="'+(songFilter.part??'')+'" selected')}${select('origin','곡 분류',[['','전체'],['K','국내곡'],['F','해외곡']]).replace('value="'+(songFilter.origin??'')+'"','value="'+(songFilter.origin??'')+'" selected')}<label class="toggle"><input type="checkbox" name="starred" ${songFilter.only?'checked':''}>찜한 곡</label><button class="secondary">검색</button></form><div class="stack padded" id="songs"></div><div class="page-sentinel" id="next"></div>`);
-      void attachPager({path:'/songs?'+new URLSearchParams(songFilter),make:s=>songItem(s,currentFeed),results:'songs',kind:'songs',token});
+      const channel=channels.find(c=>c.feeds.some(f=>f.id===currentFeed));
+      memberContent(user,'songs','<section id="finder-page" aria-label="선곡"></section>');
+      unmountFinder=mountSongFinder(byId('finder-page'),{
+        feedName:channel?.name,
+        load:(filters,cursor,signal)=>{
+          if(!filters.saved)return finderApi('/api/catalog?'+queryFor(filters,cursor),signal);
+          const query=new URLSearchParams({q:filters.q,only:'starred'});
+          if(cursor)query.set('after',cursor);
+          return finderApi('/api/songs?'+query,signal);
+        },
+        toggleStar:(song,enabled)=>send('/songs/'+song.id+'/star',{enabled}),
+        reviews:song=>read('/songs/'+song.id+'/reviews'),
+        addReview:(song,body)=>send('/songs/'+song.id+'/reviews',{text:body}),
+        share:channel?async song=>{
+          await send('/feed/'+currentFeed,{song:song.id,text:'이 곡을 합주곡으로 제안합니다.'});
+          location.hash='#/channels/'+channel.id+'/feed/'+currentFeed;
+          notify('곡을 공유했습니다.');
+        }:undefined,
+      });
     } else if(view.name==='admin'&&user.role==='admin') {
       const [data,publicData]=await Promise.all([read('/admin'),info()]);
       if(token===renderVersion){
@@ -387,8 +409,6 @@ import { adminView,memberTools,states } from './admin.js';
       }
       await archiveCache(archive.id,archive);location.hash='#/archive/'+archive.id;
     }
-    else if(mode==='song-filter') {songFilter={q:b.q,only:checked('starred')?'starred':'',...(b.part?{part:b.part}:{}),...(b.origin?{origin:b.origin}:{})};await refresh();}
-    else if(mode==='song-review') {await send('/songs/'+value+'/reviews',b);await showReviews(value);notify('추천평을 저장했습니다.');}
     else if(mode==='person') {await send('/admin/people/'+value,{...b,assignRequested:checked('assignRequested')});await syncSession();await refresh();notify('회원 상태를 저장했습니다.');}
     else if(mode==='channel-new') {await send('/admin/channels',b);await syncSession();await refresh();notify('채널을 생성했습니다.');}
     else if(mode==='member') {await send('/channels/'+value+'/members',b);await syncSession();await refresh();notify('멤버를 추가했습니다.');}
@@ -408,13 +428,6 @@ import { adminView,memberTools,states } from './admin.js';
     else if(mode==='ledger') await update('/admin/ledger',b);
     else if(mode==='song-new') await update('/songs',b);
   }
-  async function showReviews(id){
-    const reviews=await read('/songs/'+id+'/reviews');
-    const box=byId('review-'+id);
-    if(!box) return;
-    box.innerHTML=`<ul class="replies">${reviews.map(x=>`<li><strong>${esc(x.name)}</strong>${esc(x.body)}</li>`).join('')}</ul>
-      <form class="reply" data-form="song-review" data-value="${Number(id)}">${field('text','추천평','maxlength="1000" required')}<button class="secondary">저장</button></form>`;
-  }
   async function action(action,value){
     const [id,second,third]=(value??'').split(',');
     if(action==='logout'){
@@ -422,17 +435,6 @@ import { adminView,memberTools,states } from './admin.js';
     }
     if(action==='react') await update('/posts/'+id+'/react',{kind:second,enabled:third==='on'},'');
     if(action==='pin') await update('/posts/'+id+'/pin',{enabled:second==='on'});
-    if(action==='star') {
-      await send('/songs/'+id+'/star',{enabled:second==='on'});
-      const fresh=await page('/songs?'+new URLSearchParams(songFilter),{ttl:0}); // Refresh stored list before repaint.
-      if(fresh) await refresh();
-    }
-    if(action==='reviews') await showReviews(id);
-    if(action==='song-share'){
-      await send('/feed/'+view.feed,{song:id,text:'이 곡을 합주곡으로 제안합니다.'});
-      const channel=account.channels.find(c=>c.feeds.some(f=>f.id===view.feed));
-      location.hash='#/channels/'+channel.id+'/feed/'+view.feed;notify('곡을 공유했습니다.');
-    }
     if(action==='archive-export'){
       const a=await archiveCache(Number(id))??await read('/archives/'+id);
       const attachments=a.feeds.flatMap(f=>f.items.flatMap(p=>p.media));

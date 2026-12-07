@@ -13,7 +13,7 @@ Snowdrop은 Cloudflare Workers에서 웹페이지와 API를 제공하고, SQLite
 
 ## 런타임 설정
 
-각 Worker의 Settings → Variables and Secrets에 `SNOWDROP_SECRET`(환경마다 다른 32바이트 이상의 난수)을 Secret으로 추가합니다. 아직 운영진 계정이 없다면 `SNOWDROP_ADMIN_EMAIL`과 `SNOWDROP_ADMIN_PASSWORD`도 지정합니다. 첫 요청 때 운영진 계정이 DB에 만들어진 후 두 운영진 초기화 값은 런타임 설정에서 제거할 수 있습니다. 계정이나 키를 저장소에 커밋하지 않습니다.
+Worker는 첫 요청에 보관 기록 서명 키를 만들어 해당 SQLite 저장소에 보관합니다. 기존 서명 키를 옮길 때는 같은 값을 `SNOWDROP_SECRET`으로 설정합니다. 운영진 계정을 처음 만들려면 각 Worker의 Settings → Runtime variables and secrets에서 `SNOWDROP_ADMIN_EMAIL`과 `SNOWDROP_ADMIN_PASSWORD`를 Secret으로 지정합니다. 첫 요청 때 운영진 계정이 DB에 만들어진 후 두 운영진 초기화 값은 런타임 설정에서 제거할 수 있습니다. 계정이나 키를 저장소에 커밋하지 않습니다.
 
 배포 후 각 Worker 주소의 `/health`에서 데이터베이스 연결을 확인합니다. `/api/public`에서 공개 홈페이지 데이터가 각 환경에서 정상 조회되는지 확인합니다. 개발에서 만든 테스트 회원, 피드, 일정은 운영과 공유되지 않습니다.
 

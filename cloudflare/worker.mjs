@@ -1,4 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
+import { randomBytes } from 'node:crypto';
 import { createApi } from '../server/api.mjs';
 import { bootstrapAdmin } from '../server/bootstrap-admin.mjs';
 import { RequestError } from '../server/validation.mjs';
@@ -7,6 +8,22 @@ import { openCloudDatabase } from './database.mjs';
 
 const dbName = 'snowdrop-community';
 const privateHeaders = {...securityHeaders,'Cache-Control':'no-store'};
+
+function archiveSecret(storage,configured) {
+  if (configured!==undefined) {
+    if (new TextEncoder().encode(configured).length<32) throw new Error('SNOWDROP_SECRET must be at least 32 bytes.');
+    return configured;
+  }
+  // Keep the signing key stable across deployments and unique to this database.
+  return storage.transactionSync(()=>{
+    const key='archive-signing-key';
+    const existing=storage.kv.get(key);
+    if (existing) return existing;
+    const generated=randomBytes(32).toString('hex');
+    storage.kv.put(key,generated);
+    return generated;
+  });
+}
 
 function responseAdapter(url) {
   const headers = new Headers({...privateHeaders,'Content-Type':'application/json; charset=utf-8'});
@@ -30,16 +47,13 @@ export class SnowdropCommunity extends DurableObject {
   constructor(ctx,env) {
     super(ctx,env);
     this.db = openCloudDatabase(ctx.storage);
-    this.api = createApi(this.db,{secret:env.SNOWDROP_SECRET,secure:true});
+    this.api = createApi(this.db,{secret:archiveSecret(ctx.storage,env.SNOWDROP_SECRET),secure:true});
     this.env = env;
   }
 
   async dispatch(request) {
     const url = new URL(request.url);
     try {
-      if (typeof this.env.SNOWDROP_SECRET !== 'string' || new TextEncoder().encode(this.env.SNOWDROP_SECRET).length < 32) {
-        return Response.json({error:'Snowdrop 서버 설정을 확인해 주세요.'},{status:503,headers:privateHeaders});
-      }
       await bootstrapAdmin(this.db,this.env.SNOWDROP_ADMIN_EMAIL,this.env.SNOWDROP_ADMIN_PASSWORD);
       if (url.pathname === '/health') {
         if (!['GET','HEAD'].includes(request.method)) throw new RequestError(405,'허용되지 않는 요청입니다.');

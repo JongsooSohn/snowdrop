@@ -22,7 +22,7 @@ async function start(environment) {
   const options = [
     'node_modules/wrangler/bin/wrangler.js','dev','--local','--ip','127.0.0.1','--port',String(port),
     '--persist-to',join(scratch,environment),
-    '--var','SNOWDROP_SECRET:test-only-runtime-secret-0000000000',
+    ...(environment==='production'?['--var','SNOWDROP_SECRET:test-only-runtime-secret-0000000000']:[]),
     '--var','SNOWDROP_ADMIN_EMAIL:'+email,'--var','SNOWDROP_ADMIN_PASSWORD:'+password,
     ...(environment==='development'?['--env',environment]:[]),
   ];

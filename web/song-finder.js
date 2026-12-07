@@ -79,7 +79,9 @@
       if(!append&&list.animate&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
         list.animate([{opacity:.65},{opacity:1}],{duration:140,easing:'ease-out'});
       }
-      status.textContent=entries.size?(Number.isSafeInteger(data.total)?`${data.total.toLocaleString('ko-KR')}곡`:`${entries.size}곡 표시`):'검색 결과 없음';
+      const count=Number.isSafeInteger(data.total)?`${data.total.toLocaleString('ko-KR')}곡`:`${entries.size}곡 표시`;
+      const scope=data.partial?'미리보기 카탈로그 · ':'';
+      status.textContent=scope+(entries.size?count:'검색 결과 없음');
       error.innerHTML=entries.size?'':`<div class="finder-empty"><p>${state.saved?'찜한 곡이 없습니다.':'조건에 맞는 곡이 없습니다. 검색어를 줄이거나 필터를 바꿔 보세요.'}</p></div>`;
     }
     async function refresh(){

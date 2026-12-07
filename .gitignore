@@ -1,0 +1,6 @@
+.env
+data/
+.gradle/
+**/build/
+local.properties
+node_modules/

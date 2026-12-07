@@ -1,0 +1,72 @@
+import { fail } from './validation.mjs';
+
+export function channelAccess(db, user, channel, manage = false) {
+  if (user.status !== 'active') fail(403, '활동 중인 회원만 이용할 수 있습니다.');
+  const membership = db.one('SELECT role,after_post FROM memberships WHERE person=? AND channel=?',user.id,channel);
+  if (!membership && user.role !== 'admin') fail(403, '이 채널에 접근할 수 없습니다.');
+  if (manage && user.role !== 'admin' && membership?.role !== 'manager') fail(403, '채널 관리자 권한이 필요합니다.');
+  return membership ?? {role:'manager',after_post:0};
+}
+
+export function addMember(db, person, channel, role = 'member') {
+  const account = db.one('SELECT status FROM people WHERE id=?',person);
+  const place = db.one('SELECT id FROM channels WHERE id=?',channel);
+  if (!place || account?.status !== 'active') fail(409,'활동 중인 회원과 채널을 확인해 주세요.');
+  const {count} = db.one('SELECT COALESCE(MAX(id),0) AS count FROM posts');
+  db.run(`INSERT INTO memberships(person,channel,role,after_post) VALUES(?,?,?,?)
+    ON CONFLICT(person,channel) DO UPDATE SET role=excluded.role`,person,channel,role,count);
+  db.run('UPDATE people SET revision=revision+1 WHERE id=?',person);
+}
+
+const selectPosts = `
+ SELECT p.id,p.body,p.pinned,p.created,u.name AS author,
+   s.id AS song_id,s.title AS song_title,s.artist AS song_artist,s.url AS song_url
+ FROM posts p JOIN people u ON u.id=p.author
+ LEFT JOIN song_posts ps ON ps.post=p.id LEFT JOIN songs s ON s.id=ps.song
+ WHERE p.feed=? AND p.id>? AND p.id<?`;
+export function feedPage(db, feed, since, before, size, person) {
+  const rows = db.all(selectPosts+' ORDER BY p.id DESC LIMIT ?',feed,since,before,size+1);
+  const next = rows.length > size ? rows[size-1].id : null;
+  if (next) rows.pop();
+  const items = rows.map(p => ({
+    ...p,
+    replies: db.all(`SELECT r.id,r.body,r.created,u.name AS author FROM replies r
+      JOIN people u ON u.id=r.author WHERE r.post=? ORDER BY r.id`,p.id),
+    reactions: db.all(`SELECT kind,COUNT(*) AS count,MAX(person=?) AS mine FROM reactions WHERE post=? GROUP BY kind`,person,p.id),
+    media: db.all('SELECT id,mime,name,digest,length(bytes) AS length FROM media WHERE post=? ORDER BY id',p.id),
+  }));
+  return {items,next};
+}
+
+export function freezeChannel(db, person, channel) {
+  const membership = db.one('SELECT after_post FROM memberships WHERE person=? AND channel=?',person,channel);
+  if (!membership) return;
+  const {name} = db.one('SELECT name FROM channels WHERE id=?',channel);
+  const feeds = db.all('SELECT id,name FROM feeds WHERE channel=? ORDER BY id',channel);
+  for (const feed of feeds) {
+    feed.items = [];
+    let before = Number.MAX_SAFE_INTEGER;
+    do {
+      const page = feedPage(db,feed.id,membership.after_post,before,100,person);
+      feed.items.push(...page.items);
+      before = page.next;
+    } while (before);
+  }
+  const archive = Number(db.run('INSERT INTO archives(person,channel,name,payload) VALUES(?,?,?,?)',
+    person,channel,name,JSON.stringify({feeds})).lastInsertRowid);
+  for (const feed of feeds) {
+    for (const post of feed.items) {
+      for (const item of post.media) db.run('INSERT INTO archive_media(archive,media) VALUES(?,?)',archive,item.id);
+    }
+  }
+  db.run('DELETE FROM memberships WHERE person=? AND channel=?',person,channel);
+  db.run('UPDATE people SET revision=revision+1 WHERE id=?',person);
+}
+
+export function visiblePost(db,user,id) {
+  const post = db.one('SELECT p.id,p.feed,f.channel FROM posts p JOIN feeds f ON f.id=p.feed WHERE p.id=?',id);
+  if (!post) fail(404,'게시글을 찾을 수 없습니다.');
+  const membership = channelAccess(db,user,post.channel);
+  if (post.id <= membership.after_post) fail(404,'게시글을 찾을 수 없습니다.');
+  return post;
+}

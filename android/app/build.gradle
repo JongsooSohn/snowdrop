@@ -1,0 +1,33 @@
+plugins {
+    id 'com.android.application'
+}
+
+def appUrl = providers.gradleProperty('snowdropUrl').orElse('https://snowdrop.invalid').get()
+def parsedUrl = URI.create(appUrl)
+if (parsedUrl.scheme != 'https' || parsedUrl.host == null || parsedUrl.userInfo ||
+    parsedUrl.query || parsedUrl.fragment || !(parsedUrl.path in ['', '/'])) {
+    throw new GradleException('snowdropUrl must be a plain HTTPS origin.')
+}
+
+android {
+    namespace 'kr.snowdrop.app'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'kr.snowdrop.app'
+        minSdk 26
+        targetSdk 35
+        versionCode 1
+        versionName '0.1.0'
+        buildConfigField 'String', 'SNOWDROP_URL', groovy.json.JsonOutput.toJson(appUrl)
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

@@ -23,7 +23,7 @@ try {
   await desktop.goto(origin);
   await desktop.getByRole('heading',{name:'모집 중인 팀'}).waitFor();
   await desktop.getByText('어라운드',{exact:true}).waitFor();
-  assert.equal(await desktop.locator('.hero img').evaluate(img=>img.complete&&img.naturalWidth>0),true);
+  await desktop.waitForFunction(()=>{const img=document.querySelector('.hero img');return Boolean(img?.complete&&img.naturalWidth);});
   await desktop.screenshot({path:shots+'/public-desktop.png',fullPage:true});
   await desktop.close();
 

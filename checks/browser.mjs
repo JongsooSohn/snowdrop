@@ -24,6 +24,7 @@ try {
   await desktop.getByRole('heading',{name:'모집 중인 팀'}).waitFor();
   await desktop.getByText('어라운드',{exact:true}).waitFor();
   await desktop.waitForFunction(()=>{const img=document.querySelector('.fact-media img');return Boolean(img?.complete&&img.naturalWidth);});
+  assert.equal(await desktop.locator('.landing .hero').evaluate(element=>getComputedStyle(element).backgroundColor),'rgb(255, 255, 255)');
   await desktop.screenshot({path:shots+'/public-desktop.png',fullPage:true});
   const gutter=await desktop.evaluate(()=>{
     const page=document.querySelector('.public-mast');
@@ -103,6 +104,23 @@ try {
   await mobile.getByText('조건에 맞는 곡이 없습니다.',{exact:false}).waitFor();
   await mobile.getByRole('button',{name:'필터 초기화'}).click();
   await mobile.getByRole('heading',{name:'테스트 곡',exact:true}).waitFor();
+  const staffMobile=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,storageState:await admin.storageState()});
+  await staffMobile.goto(origin+'/#/admin');
+  await staffMobile.getByRole('heading',{name:'가입 신청과 회원'}).waitFor();
+  await staffMobile.getByText('디자인 검증 회원',{exact:true}).waitFor();
+  await staffMobile.getByRole('navigation',{name:'운영 메뉴'}).getByRole('link',{name:'합주 편성'}).click();
+  await staffMobile.getByRole('heading',{name:'합주 편성'}).waitFor();
+  await staffMobile.getByRole('button',{name:'자동 채우기 미리보기'}).waitFor();
+  assert.ok(await staffMobile.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
+  await staffMobile.screenshot({path:shots+'/admin-mobile.png'});
+  await staffMobile.getByRole('navigation',{name:'운영 메뉴'}).getByRole('link',{name:'장부'}).click();
+  await staffMobile.getByRole('heading',{name:'장부'}).waitFor();
+  await staffMobile.getByLabel('날짜').fill('2026-12-08');
+  await staffMobile.getByLabel('내용').fill('관리 화면 검증');
+  await staffMobile.getByLabel('금액 (지출은 음수)').fill('-1000');
+  await staffMobile.getByRole('button',{name:'장부 기록'}).click();
+  await staffMobile.getByText('관리 화면 검증',{exact:false}).waitFor();
+  await staffMobile.close();
   console.log('Browser passed: recruitment → application → approval, channel prefetch and scroll, theme/text settings.');
 } finally {
   await admin.dispose();

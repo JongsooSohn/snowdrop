@@ -220,7 +220,8 @@ import { adminView,memberTools,states } from './admin.js';
     if(name==='account'||account.user.status!=='active') return {name:'account'};
     if(name==='channels'&&id) return {name:'channel',id:Number(id),tab:tab||'feed',feed:Number(feed)};
     if(name==='songs') return {name:'songs',feed:id==='share'?Number(tab):0};
-    if(['calendar','channels','admin'].includes(name)) return {name};
+    if(name==='admin') return {name,section:id};
+    if(['calendar','channels'].includes(name)) return {name};
     return {name:'home'};
   }
   async function render() {
@@ -315,7 +316,7 @@ import { adminView,memberTools,states } from './admin.js';
       const [data,publicData]=await Promise.all([read('/admin'),info()]);
       if(token===renderVersion){
         adminData=data;
-        memberContent(user,'admin',adminView(data,publicData));
+        memberContent(user,'admin',adminView(data,publicData,view.section));
       }
     } else {
       const main=channels.find(c=>c.kind==='main');

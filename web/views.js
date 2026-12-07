@@ -21,8 +21,8 @@
   }
   function publicForm(view,info,hire) {
     const login=view==='login';
-    return `<header class="mast"><a class="brand" href="#/">Snowdrop</a><a href="#/" class="inline">홈페이지</a></header>
-    <main class="form-page">${heading(login?'로그인':'회원가입 신청',hire?`${hire.name} 팀 지원`:'')}
+    return `<header class="mast public-form-mast"><a class="brand" href="#/">Snowdrop</a><a href="#/" class="inline">홈페이지</a></header>
+    <main class="form-page public-form">${heading(login?'로그인':'회원가입 신청',hire?`${hire.name} 팀 지원`:'')}
     <form class="panel form" data-form="${login?'login':'apply'}">
     ${hire?`<input type="hidden" name="recruitment" value="${hire.id}">`:''}
     ${field('email','이메일','type="email" autocomplete="email" maxlength="254" required')}
@@ -43,7 +43,7 @@
   function shell(user,view,channels,content,channel=0) {
     const active=user.status==='active';
     return `<header class="mast member-mast"><a class="brand" href="#/home">Snowdrop</a><span class="user-chip">${esc(user.name)}</span></header>
-      <div class="member-layout wrap">${active?`<aside class="sidebar"><nav aria-label="주 메뉴">${destinations.map(([to,label])=>`<a class="${view===to||to==='channels'&&view==='channel'?'selected':''}" href="#/${to}">${navIcon(to)}<span>${label}</span></a>`).join('')}${user.role==='admin'?'<a href="#/admin">운영진</a>':''}</nav><nav aria-label="내 채널"><h2>내 채널</h2>${channels.map(c=>`<a class="${c.id===channel?'selected':''}" href="#/channels/${c.id}">${esc(c.name)}</a>`).join('')}</nav></aside>`:''}
+      <div class="member-layout wrap">${active?`<aside class="sidebar"><nav aria-label="주 메뉴">${destinations.map(([to,label])=>`<a class="${view===to||to==='channels'&&view==='channel'?'selected':''}" href="#/${to}">${navIcon(to)}<span>${label}</span></a>`).join('')}${user.role==='admin'?`<a href="#/admin"${view==='admin'?' class="selected" aria-current="page"':''}>운영진</a>`:''}</nav><nav aria-label="내 채널"><h2>내 채널</h2>${channels.map(c=>`<a class="${c.id===channel?'selected':''}" href="#/channels/${c.id}">${esc(c.name)}</a>`).join('')}</nav></aside>`:''}
       <main class="member-content" id="main">${content}</main></div>
       ${active?`<nav class="bottom-nav" aria-label="주 메뉴">${destinations.map(([to,label])=>`<a class="${view===to||to==='channels'&&view==='channel'?'selected':''}" href="#/${to}">${navIcon(to)}<span>${label}</span></a>`).join('')}</nav>`:''}`;
   }

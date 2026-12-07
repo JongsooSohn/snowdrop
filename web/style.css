@@ -268,9 +268,8 @@ button:not([disabled]):active,a.primary:active{transform:scale(.96)}
 }
 
 /* Public site and signed-in workspaces share typography, rules and spacing. */
-html:has(.landing,.public-form){color-scheme:light;background:#fff}
-body:has(.landing,.public-form),#app:has(.landing,.public-form){background:#fff}
-#app:has(.landing,.public-form){
+:root:has(#app :is(.landing,.public-form)){
+  color-scheme:light;
   --bg:#fff;--panel:#fff;--ink:#1d2029;--muted:#525864;--line:#e1e4e9;
   --brand:#dbf4a3;--on-brand:#213017;--tint:#f3f6e9;--accent:#435e24;--shadow:none;
 }

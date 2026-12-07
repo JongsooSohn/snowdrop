@@ -20,11 +20,23 @@ try {
   const {id:team}=await post('/admin/channels',{name:'어라운드',kind:'team'});
   await post('/admin/recruitment',{channel:team,parts:['보컬','베이스'],published:true});
   const desktop=await browser.newPage({viewport:{width:1440,height:960},colorScheme:'dark'});
+  await desktop.addInitScript(()=>{
+    localStorage.setItem('snowdrop-appearance',JSON.stringify({theme:'dark',font:'normal'}));
+  });
   await desktop.goto(origin);
   await desktop.getByRole('heading',{name:'모집 중인 팀'}).waitFor();
   await desktop.getByText('어라운드',{exact:true}).waitFor();
   await desktop.waitForFunction(()=>{const img=document.querySelector('.fact-media img');return Boolean(img?.complete&&img.naturalWidth);});
   assert.equal(await desktop.locator('.landing .hero').evaluate(element=>getComputedStyle(element).backgroundColor),'rgb(255, 255, 255)');
+  const publicColors=await desktop.evaluate(()=>{
+    const selectors=['#facts h2','#recruitment h2','#recruitment li strong','#location h2','.location strong','.join h2'];
+    return {
+      colors:selectors.map(selector=>getComputedStyle(document.querySelector(selector)).color),
+      scheme:getComputedStyle(document.documentElement).colorScheme,
+    };
+  });
+  assert.equal(publicColors.scheme,'light');
+  assert.ok(publicColors.colors.every(color=>color==='rgb(29, 32, 41)'),JSON.stringify(publicColors.colors));
   await desktop.screenshot({path:shots+'/public-desktop.png',fullPage:true});
   const gutter=await desktop.evaluate(()=>{
     const page=document.querySelector('.public-mast');

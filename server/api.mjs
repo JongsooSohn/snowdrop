@@ -4,6 +4,7 @@ import { hashPassword, authenticate, emailAddress, session, createSession, clear
 import { addMember, channelAccess, feedPage, freezeChannel, visiblePost } from './community.mjs';
 import { choice, day, fail, httpsUrl, integer, list, text } from './validation.mjs';
 import { planSchedule, rooms, slots } from './schedule.mjs';
+import { archivePayload, mediaBytes, saveMedia } from './attachments.mjs';
 
 const PARTS = ['일렉기타','통기타','베이스','보컬','건반','드럼','우쿨렐레 동아리','통기타 동아리','기타 악기'];
 const DAYS = ['월','화','수','목','금','토','일'];
@@ -55,7 +56,7 @@ function listChannels(db, user) {
 function currentArchive(db,id,person) {
   const archive = db.one('SELECT * FROM archives WHERE id=? AND person=?',id,person);
   if (!archive) fail(404,'보관 기록을 찾을 수 없습니다.');
-  return {id:archive.id,channel:archive.channel,name:archive.name,frozen:archive.frozen,...JSON.parse(archive.payload)};
+  return {id:archive.id,channel:archive.channel,name:archive.name,frozen:archive.frozen,...archivePayload(db,archive)};
 }
 function sealArchive(secret, person, archive) {
   return createHmac('sha256',secret).update(person+':'+archive.id+':'+archive.frozen).digest('hex');
@@ -183,7 +184,7 @@ export function createApi(db, config) {
     const content = text(body.text??'',3000,!file&&!song);
     return db.transaction(()=>{
       const postId = changedId(db.run('INSERT INTO posts(feed,author,body) VALUES(?,?,?)',feed.id,user.id,content));
-      if(file) db.run('INSERT INTO media(post,mime,name,digest,bytes) VALUES(?,?,?,?,?)',postId,file.mime,file.name,createHash('sha256').update(file.bytes).digest('hex'),file.bytes);
+      if(file) saveMedia(db,postId,file,createHash('sha256').update(file.bytes).digest('hex'));
       if(song) db.run('INSERT INTO song_posts VALUES(?,?)',postId,song);
       return {id:postId};
     });
@@ -227,7 +228,7 @@ export function createApi(db, config) {
     const tag = '"media-'+media+'"';
     response.setHeader('ETag',tag);
     if(!request.headers.range && request.headers['if-none-match']===tag) {response.writeHead(304).end();return;}
-    serveMedia(response,request,metadata,db.one('SELECT bytes FROM media WHERE id=?',media).bytes);
+    serveMedia(response,request,metadata,mediaBytes(db,media));
   });
   get('/archives'+id,'signed',({args,user}) => {
     const a = currentArchive(db,idOf(args[0]),user.id);
@@ -302,17 +303,17 @@ export function createApi(db, config) {
     return {...result,items};
   });
   get('/songs','active',({query,user})=>{
-    const term=text(query.get('q')??'',100,false).replace(/[\\%_]/g,x=>'\\'+x);
+    const term=text(query.get('q')??'',100,false).toLowerCase();
     const last=query.has('after')?idOf(query.get('after')):0;
     const only=query.get('only')==='starred';
     const part=query.has('part')?choice(query.get('part'),PARTS.slice(0,6)):null;
     const origin=query.has('origin')?choice(query.get('origin'),['K','F']):null;
     const rows=db.all(`SELECT s.*, EXISTS(SELECT 1 FROM song_stars WHERE song=s.id AND person=?) AS starred
-      FROM songs s WHERE s.id>? AND (?='' OR title LIKE ? ESCAPE '\\' OR artist LIKE ? ESCAPE '\\' OR genre LIKE ? ESCAPE '\\')
+      FROM songs s WHERE s.id>? AND (?='' OR instr(lower(title),?)>0 OR instr(lower(artist),?)>0 OR instr(lower(genre),?)>0)
       AND (?=0 OR EXISTS(SELECT 1 FROM song_stars WHERE song=s.id AND person=?))
       AND (? IS NULL OR EXISTS(SELECT 1 FROM json_each(s.metadata,'$.parts') WHERE value=?))
       AND (? IS NULL OR json_extract(s.metadata,'$.origin')=?)
-      ORDER BY s.id LIMIT 21`,user.id,last,term,'%'+term+'%','%'+term+'%','%'+term+'%',Number(only),user.id,part,part,origin,origin);
+      ORDER BY s.id LIMIT 21`,user.id,last,term,term,term,term,Number(only),user.id,part,part,origin,origin);
     const next=rows.length===21?rows[19].id:null;
     if(next) rows.pop();
     return {items:rows.map(r=>({...r,metadata:JSON.parse(r.metadata)})),next};
@@ -345,7 +346,7 @@ export function createApi(db, config) {
     if(access!=='public'&&!user) fail(401,'로그인이 필요합니다.');
     if(access==='active'&&user.status!=='active') fail(403,'활동 중인 회원만 이용할 수 있습니다.');
     if(access==='admin'&&(user.status!=='active'||user.role!=='admin')) fail(403,'운영진 권한이 필요합니다.');
-    if(request.method==='POST' && request.headers.origin!==config.origin) fail(403,'허용된 페이지에서 요청해 주세요.');
+    if(request.method==='POST' && request.headers.origin!==(config.origin??url.origin)) fail(403,'허용된 페이지에서 요청해 주세요.');
     const body=request.method==='POST'?await readJSON(request):undefined;
     // A slow upload must not retain authorization captured before a concurrent membership change.
     const current=request.method==='POST'?session(db,request):user;

@@ -6,9 +6,9 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openDatabase } from './db.mjs';
 import { createApi } from './api.mjs';
-import { emailAddress, hashPassword } from './auth.mjs';
+import { bootstrapAdmin } from './bootstrap-admin.mjs';
 import { RequestError } from './validation.mjs';
-import { addMember } from './community.mjs';
+import { securityHeaders } from './http-policy.mjs';
 
 const assets = new Map();
 for (const [file, type] of Object.entries({
@@ -33,22 +33,10 @@ export async function startServer(options = {}) {
   try {
     const email = options.adminEmail ?? process.env.SNOWDROP_ADMIN_EMAIL;
     const password = options.adminPassword ?? process.env.SNOWDROP_ADMIN_PASSWORD;
-    if (email && password && !db.one("SELECT id FROM people WHERE role='admin'")) {
-      const signature=await hashPassword(password);
-      db.transaction(()=>{
-        if(db.one("SELECT id FROM people WHERE role='admin'")) return;
-        const id = Number(db.run("INSERT INTO people(email,name,password,status,role) VALUES(?,'운영진',?,'active','admin')",
-          emailAddress(email),signature).lastInsertRowid);
-        addMember(db,id,db.one("SELECT id FROM channels WHERE kind='main'").id,'manager');
-      });
-    }
+    await bootstrapAdmin(db,email,password);
     const api=createApi(db,{origin,secret,secure:url.protocol==='https:'});
     const server=createServer(async (request,response)=>{
-      response.setHeader('X-Content-Type-Options','nosniff');
-      response.setHeader('Referrer-Policy','same-origin');
-      response.setHeader('X-Frame-Options','DENY');
-      response.setHeader('Content-Security-Policy',
-        "default-src 'self'; script-src 'self'; style-src 'self' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self' blob:; media-src 'self' blob:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+      for (const [key,value] of Object.entries(securityHeaders)) response.setHeader(key,value);
       try {
         const requestUrl=new URL(request.url,origin);
         if(requestUrl.pathname.startsWith('/api/')) {

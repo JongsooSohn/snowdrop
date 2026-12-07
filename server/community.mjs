@@ -1,4 +1,5 @@
 import { fail } from './validation.mjs';
+import { saveArchive } from './attachments.mjs';
 
 export function channelAccess(db, user, channel, manage = false) {
   if (user.status !== 'active') fail(403, '활동 중인 회원만 이용할 수 있습니다.');
@@ -43,8 +44,9 @@ export function feedPage(db, feed, since, before, size, person) {
     JOIN people u ON u.id=r.author WHERE r.post IN (SELECT value FROM json_each(?)) ORDER BY r.id`,identifiers),'post');
   const reactions=grouped(db.all(`SELECT post,kind,COUNT(*) AS count,MAX(person=?) AS mine FROM reactions
     WHERE post IN (SELECT value FROM json_each(?)) GROUP BY post,kind`,person,identifiers),'post');
-  const media=grouped(db.all(`SELECT post,id,mime,name,digest,length(bytes) AS length FROM media
-    WHERE post IN (SELECT value FROM json_each(?)) ORDER BY id`,identifiers),'post');
+  const media=grouped(db.all(`SELECT m.post,m.id,m.mime,m.name,m.digest,
+      COALESCE((SELECT SUM(length(c.bytes)) FROM media_chunks c WHERE c.media=m.id),length(m.bytes)) AS length
+    FROM media m WHERE m.post IN (SELECT value FROM json_each(?)) ORDER BY id`,identifiers),'post');
   const items=rows.map(p=>({...p,replies:replies.get(p.id)??[],reactions:reactions.get(p.id)??[],media:media.get(p.id)??[]}));
   return {items,next};
 }
@@ -63,8 +65,7 @@ export function freezeChannel(db, person, channel) {
       before = page.next;
     } while (before);
   }
-  const archive = Number(db.run('INSERT INTO archives(person,channel,name,payload) VALUES(?,?,?,?)',
-    person,channel,name,JSON.stringify({feeds})).lastInsertRowid);
+  const archive = saveArchive(db,person,channel,name,feeds);
   for (const feed of feeds) {
     for (const post of feed.items) {
       for (const item of post.media) db.run('INSERT INTO archive_media(archive,media) VALUES(?,?)',archive,item.id);

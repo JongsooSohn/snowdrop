@@ -4,3 +4,6 @@ data/
 **/build/
 local.properties
 node_modules/
+
+.wrangler/
+.dev.vars*

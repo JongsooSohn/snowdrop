@@ -266,3 +266,153 @@ button:not([disabled]):active,a.primary:active{transform:scale(.96)}
   .hero h1{font-size:clamp(2.65rem,9vw,4.4rem)}
   .channel-banner::before{background:linear-gradient(92deg,var(--cover-shade),rgba(28,24,61,.28) 96%)}
 }
+
+/* Snowdrop marketing frame and member workspace */
+.landing {
+  --stage:#16171e;
+  --stage-panel:#1d1e27;
+  --stage-rule:#41404c;
+  --stage-ink:#f7f7fa;
+  --stage-copy:#bdbcc9;
+  --stage-link:#d9f39e;
+  --stage-violet:#a883f9;
+  color:var(--stage-ink);
+  background:var(--stage);
+  border-inline:1px solid var(--stage-rule);
+}
+#app:has(.landing) { background:#16171e; color-scheme:dark; }
+.public-mast {
+  width:min(100%,76rem);
+  min-height:4.35rem;
+  margin:0 auto;
+  padding:0 clamp(1.15rem,4vw,3.25rem);
+  border:solid #41404c;
+  border-width:0 1px 1px;
+  border-radius:0;
+  box-shadow:none;
+  background:#16171e;
+  color:#f7f7fa;
+}
+.public-mast .brand{font-size:clamp(1.65rem,3vw,2.2rem);color:#f7f7fa}
+.public-mast nav a{color:#c5c4cf}
+.public-mast nav a:hover,.public-mast .inline{color:#d9f39e}
+.landing.wrap,.landing + .footer{width:min(100%,76rem)}
+.landing > section { position:relative; margin:0; border:0; border-radius:0; border-bottom:1px solid var(--stage-rule); }
+.landing > section + section::before,.landing > section + section::after {
+  content:"";
+  position:absolute;
+  z-index:1;
+  top:-1px;
+  width:.87rem;
+  height:1px;
+  background:#94919f;
+  pointer-events:none;
+}
+.landing > section + section::before{left:-.45rem}
+.landing > section + section::after{right:-.45rem}
+.landing h1,.landing h2 { font-weight:560;letter-spacing:-.058em; }
+.landing p{color:var(--stage-copy)}
+.landing .hero {
+  display:flex;
+  min-height:clamp(22.5rem,38vw,33rem);
+  justify-content:center;
+  text-align:center;
+  align-items:center;
+  padding:clamp(4rem,8vw,7.5rem) 1.25rem;
+  background:none;
+}
+.landing .hero::before{content:none}
+.landing .hero h1{font-size:clamp(3.05rem,8vw,6.3rem);line-height:1.06;text-wrap:balance}
+.landing .hero .intro{max-width:35ch;margin:1.4rem auto 1.7rem}
+.landing .hero .actions{justify-content:center;gap:.8rem}
+.landing .primary,.landing .secondary {
+  min-height:2.75rem;
+  border-radius:.5rem;
+  padding:.55rem 1.05rem;
+  font-weight:620;
+}
+.landing .hero .primary {
+  border:1px solid transparent;
+  background:linear-gradient(var(--stage),var(--stage)) padding-box,
+    linear-gradient(115deg,#c4e993,#b18cfb 49%,#7861a9 100%) border-box;
+  color:var(--stage-ink);
+}
+.landing .secondary { color:var(--stage-ink);background:var(--stage);border:1px solid #676572; }
+.landing .hero .primary:hover,.landing .secondary:hover { background:var(--stage-panel);border-color:var(--stage-link); }
+.landing #facts {
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:0;
+  align-items:stretch;
+  padding:0;
+  background:var(--stage);
+}
+.landing #facts .fact-copy{padding:clamp(1.5rem,4vw,3.5rem)}
+.landing #facts .facts{padding:0;margin:1.75rem 0 0;gap:.65rem}
+.landing #facts dt{color:var(--stage-copy)}
+.landing #facts dd{color:var(--stage-ink);font-weight:540;font-size:clamp(1.35rem,4.3vw,3.1rem)}
+.landing #facts .facts div{border-color:var(--stage-rule)}
+.landing .fact-media {
+  overflow:hidden;
+  margin:0;
+  display:grid;
+  min-height:15rem;
+  border-left:1px solid var(--stage-rule);
+  background:#3b235b;
+}
+.landing .fact-media > *{grid-area:1/1}
+.landing .fact-media img{width:100%;height:100%;max-height:23rem;object-fit:cover;object-position:center 43%;border-radius:0;}
+.landing .fact-media::after {
+  content:"";
+  grid-area:1/1;
+  background:linear-gradient(138deg,rgba(57,29,96,.43),transparent 42%,rgba(19,17,44,.24));
+  pointer-events:none;
+}
+.landing #recruitment,.landing #location{padding:clamp(2.15rem,5vw,4.4rem) clamp(1.25rem,5vw,4rem);}
+.landing .landing-section h2{font-size:clamp(1.85rem,4.2vw,3.2rem);line-height:1.1;}
+.landing .recruit-list li{border-color:var(--stage-rule);min-height:4.5rem;}
+.landing .recruit-list li:first-child{border-top:1px solid var(--stage-rule);}
+.landing .pills span { color:#e7dcff;background:#2e2640;border-radius:.3rem; }
+.landing .inline { color:var(--stage-link); }
+.landing .join {
+  padding:clamp(3.25rem,8vw,6.5rem) 1.25rem;
+  text-align:center;
+  background:
+    repeating-linear-gradient(125deg,rgba(205,190,255,.04) 0px,rgba(205,190,255,.04) 1px,transparent 3px,transparent 10px),
+    radial-gradient(ellipse at 13% 0%,#6249a3, transparent 55%),
+    radial-gradient(ellipse at 79% -28%,#7552bb,transparent 60%),
+    linear-gradient(125deg,#33225f,#342663 48%,#241d3e);
+}
+.landing .join p{margin-inline:auto;color:#eee9fa}
+.landing .join .actions{justify-content:center}
+.landing .join .primary{background:#dbf5a2;color:#202818}
+.landing + .footer {
+  border:solid #41404c;
+  border-width:0 1px;
+  color:#bdbcc9;
+  padding-inline:clamp(1.25rem,5vw,4rem);
+}
+.member-mast,.member-layout .sidebar{box-shadow:none}
+.member-layout .sidebar{padding-top:1.65rem;}
+.member-layout .sidebar a,.member-layout .channel-tabs a,.member-layout .bottom-nav a,
+.member-layout :is(.primary,.secondary,.finder-form,.finder-results,.finder-empty){border-radius:.5rem}
+.member-layout .channel-banner{border-radius:.5rem;box-shadow:none;border:1px solid var(--line)}
+.member-layout .feed-context-panel,.member-layout .feed-stream .post,.member-layout .finder-form{box-shadow:none}
+.member-layout .feed-stream .stack{gap:0;border:1px solid var(--line);background:var(--panel);border-radius:.5rem}
+.member-layout .feed-stream .post{border:0;border-radius:0;background:none}
+.member-layout .feed-stream .post + .post{border-top:1px solid var(--line)}
+.member-layout .finder-heading{border-radius:.5rem;background:var(--panel);border:1px solid var(--line);box-shadow:inset 3px 0 #8971bc}
+.member-layout .finder-heading h1{font-weight:650}
+@media(max-width:48rem){
+  .public-mast{padding:.75rem 1.25rem .3rem}
+  .public-mast nav{gap:.75rem;padding-bottom:.45rem}
+  .landing #facts {grid-template-columns:1fr}
+  .landing .fact-media{min-height:0;aspect-ratio:16/9;border-left:0;border-top:1px solid var(--stage-rule)}
+  .landing .fact-media img{max-height:none}
+  .landing .hero{min-height:21rem}
+  .landing #facts .facts div{padding-inline:.5rem}
+  .landing #facts .facts div:first-child{padding-inline-start:0}
+  .landing > section + section::before,.landing > section + section::after{width:.32rem}
+  .landing > section + section::before{left:0}
+  .landing > section + section::after{right:0}
+}

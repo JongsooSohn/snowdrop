@@ -70,6 +70,11 @@ CREATE TABLE IF NOT EXISTS media (
   mime TEXT NOT NULL, name TEXT NOT NULL, digest TEXT NOT NULL, bytes BLOB NOT NULL
 );
 CREATE INDEX IF NOT EXISTS media_post ON media(post,id);
+CREATE TABLE IF NOT EXISTS media_chunks (
+  media INTEGER NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+  position INTEGER NOT NULL, bytes BLOB NOT NULL,
+  PRIMARY KEY(media,position)
+) WITHOUT ROWID;
 
 CREATE TABLE IF NOT EXISTS events (
   id INTEGER PRIMARY KEY, channel INTEGER NOT NULL REFERENCES channels(id),
@@ -133,6 +138,11 @@ CREATE TABLE IF NOT EXISTS archives (
   name TEXT NOT NULL, payload TEXT NOT NULL CHECK(json_valid(payload))
 );
 CREATE INDEX IF NOT EXISTS archives_owner ON archives(person,id DESC);
+CREATE TABLE IF NOT EXISTS archive_chunks (
+  archive INTEGER NOT NULL REFERENCES archives(id) ON DELETE CASCADE,
+  position INTEGER NOT NULL, bytes BLOB NOT NULL,
+  PRIMARY KEY(archive,position)
+) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS archive_media (
   archive INTEGER NOT NULL REFERENCES archives(id) ON DELETE CASCADE,
   media INTEGER NOT NULL REFERENCES media(id), PRIMARY KEY(archive,media)

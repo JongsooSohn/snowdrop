@@ -1,0 +1,69 @@
+{
+  "name": "snowdrop",
+  "main": "cloudflare/worker.mjs",
+  "compatibility_date": "2026-12-07",
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
+  "workers_dev": true,
+  "preview_urls": false,
+  "assets": {
+    "directory": "./web",
+    "binding": "ASSETS",
+    "run_worker_first": true
+  },
+  "observability": {
+    "enabled": true
+  },
+  "rules": [
+    {
+      "type": "Text",
+      "globs": [
+        "**/schema.sql"
+      ],
+      "fallthrough": true
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "SNOWDROP_COMMUNITY",
+        "class_name": "SnowdropCommunity"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "sqlite-v1",
+      "new_sqlite_classes": [
+        "SnowdropCommunity"
+      ]
+    }
+  ],
+  "env": {
+    "development": {
+      "name": "snowdrop-dev",
+      "workers_dev": true,
+      "preview_urls": false,
+      "durable_objects": {
+        "bindings": [
+          {
+            "name": "SNOWDROP_COMMUNITY",
+            "class_name": "SnowdropCommunity"
+          }
+        ]
+      },
+      "migrations": [
+        {
+          "tag": "sqlite-v1",
+          "new_sqlite_classes": [
+            "SnowdropCommunity"
+          ]
+        }
+      ],
+      "observability": {
+        "enabled": true
+      }
+    }
+  }
+}

@@ -27,6 +27,16 @@ jobs:
           name: snowdrop-browser-screens
           path: screenshots/
           if-no-files-found: ignore
+  cloudflare:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install --no-save --no-package-lock wrangler@4.170.0
+      - name: Verify Workers and isolated SQLite databases
+        run: node checks/cloudflare.mjs
   android:
     runs-on: ubuntu-latest
     steps:

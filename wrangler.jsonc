@@ -1,7 +1,7 @@
 {
   "name": "snowdrop",
   "main": "cloudflare/worker.mjs",
-  "compatibility_date": "2026-12-07",
+  "compatibility_date": "2026-12-01",
   "compatibility_flags": [
     "nodejs_compat"
   ],

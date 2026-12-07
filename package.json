@@ -10,7 +10,7 @@
     "start": "node server/index.mjs",
     "dev": "node --watch server/index.mjs",
     "test": "node --test",
-    "deploy:dev": "npx --yes wrangler@4.170.0 deploy --env development",
-    "deploy:prod": "npx --yes wrangler@4.170.0 deploy"
+    "deploy:dev": "npx --yes wrangler@4.171.1 deploy --env development",
+    "deploy:prod": "npx --yes wrangler@4.171.1 deploy"
   }
 }

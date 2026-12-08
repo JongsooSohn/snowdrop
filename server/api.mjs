@@ -89,6 +89,25 @@ function serveMedia(response,request,metadata,bytes) {
   response.end(bytes.subarray(begin,end+1));
 }
 
+function checkOwnerInvite(config,token,email) {
+  const [expires,digest]=(config.ownerInvite??'').split('.');
+  if (typeof token!=='string' || !/^[a-f0-9]{64}$/.test(token) ||
+      !/^[a-f0-9]{64}$/.test(digest??'') || !/^\d{13}$/.test(expires) || Date.now()>=Number(expires)) {
+    fail(403,'유효한 운영진 초대 링크를 열어 주세요.');
+  }
+  const supplied=createHash('sha256').update(token+':'+email).digest();
+  if (!timingSafeEqual(supplied,Buffer.from(digest,'hex'))) fail(403,'초대받은 이메일과 링크를 확인해 주세요.');
+}
+
+function activateOwner(db,person) {
+  if (db.one('SELECT id FROM owner_bootstrap WHERE id=1') || db.one("SELECT id FROM people WHERE role='admin'")) {
+    fail(409,'첫 운영진 설정이 완료되었습니다. 일반 로그인 화면을 이용해 주세요.');
+  }
+  db.run("UPDATE people SET status='active',role='admin' WHERE id=?",person);
+  addMember(db,person,db.one("SELECT id FROM channels WHERE kind='main'").id,'manager');
+  db.run('INSERT INTO owner_bootstrap(id) VALUES (1)');
+}
+
 export function createApi(db, config) {
   const routes = [];
   const add = (method,pattern,access,handle) => routes.push({method,pattern,access,handle});
@@ -137,21 +156,29 @@ export function createApi(db, config) {
     if (!application.parts.length || !application.days.length ||
       (selected && !application.parts.some(p=>JSON.parse(selected.parts).includes(p)))) fail(400,'모집 파트와 활동 가능 요일을 확인해 주세요.');
     const email = emailAddress(b.email);
+    const invited=Object.hasOwn(b,'ownerInvite');
+    if (invited) checkOwnerInvite(config,b.ownerInvite,email);
     const name = text(b.name,60);
     if(b.consent!==true || application.birth>seoulDate()) fail(400,'가입 신청 항목을 확인해 주세요.');
     const password = await hashPassword(b.password);
     const person = db.transaction(()=>{
       if (selected && !db.one('SELECT id FROM recruitment WHERE id=? AND published=1',selected.id)) fail(409,'이 모집은 종료되었습니다.');
       if (db.one('SELECT id FROM people WHERE email=?',email)) fail(409,'이미 등록된 이메일입니다.');
-      return changedId(db.run('INSERT INTO people(email,name,password,application,settings) VALUES(?,?,?,?,?)',
+      const id=changedId(db.run('INSERT INTO people(email,name,password,application,settings) VALUES(?,?,?,?,?)',
         email,name,password,JSON.stringify(application),JSON.stringify({theme:'dark',font:'normal'})));
+      if (invited) activateOwner(db,id);
+      return id;
     });
     createSession(db,response,person,config.secure);
-    return {status:'pending'};
+    return {status:invited?'active':'pending'};
   });
   post('/login','public',async ({body,request,response}) => {
     limitAuth(request.socket.remoteAddress ?? '');
-    createSession(db,response,await authenticate(db,body.email,body.password),config.secure);
+    const invited=Object.hasOwn(body,'ownerInvite');
+    if (invited) checkOwnerInvite(config,body.ownerInvite,emailAddress(body.email));
+    const person=await authenticate(db,body.email,body.password);
+    if (invited) db.transaction(()=>activateOwner(db,person));
+    createSession(db,response,person,config.secure);
     return {okay:true};
   });
   post('/logout','public',({request,response}) => {

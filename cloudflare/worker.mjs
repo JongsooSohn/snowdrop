@@ -47,7 +47,11 @@ export class SnowdropCommunity extends DurableObject {
   constructor(ctx,env) {
     super(ctx,env);
     this.db = openCloudDatabase(ctx.storage);
-    this.api = createApi(this.db,{secret:archiveSecret(ctx.storage,env.SNOWDROP_SECRET),secure:true});
+    this.api = createApi(this.db,{
+      secret:archiveSecret(ctx.storage,env.SNOWDROP_SECRET),
+      secure:true,
+      ownerInvite:env.SNOWDROP_OWNER_INVITE,
+    });
     this.env = env;
   }
 

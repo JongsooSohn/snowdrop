@@ -34,7 +34,7 @@ export async function startServer(options = {}) {
     const email = options.adminEmail ?? process.env.SNOWDROP_ADMIN_EMAIL;
     const password = options.adminPassword ?? process.env.SNOWDROP_ADMIN_PASSWORD;
     await bootstrapAdmin(db,email,password);
-    const api=createApi(db,{origin,secret,secure:url.protocol==='https:'});
+    const api=createApi(db,{origin,secret,secure:url.protocol==='https:',ownerInvite:options.ownerInvite});
     const server=createServer(async (request,response)=>{
       for (const [key,value] of Object.entries(securityHeaders)) response.setHeader(key,value);
       try {

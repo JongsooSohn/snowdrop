@@ -19,10 +19,10 @@
       <section class="landing-section join"><h2>다음 합주, 함께할까요?</h2><p>가입 신청 후 운영진의 승인을 거쳐 활동할 수 있습니다.</p><div class="actions"><a class="primary" href="#/apply">회원가입 신청</a><a class="inline" href="#/login">회원 로그인</a></div></section>
       </main><footer class="wrap footer"><strong>Snowdrop</strong><span>수원 · 인계동</span></footer>`;
   }
-  function publicForm(view,info,hire) {
+  function publicForm(view,info,hire,ownerInvite=false) {
     const login=view==='login';
     return `<header class="mast public-form-mast"><a class="brand" href="#/">Snowdrop</a><a href="#/" class="inline">홈페이지</a></header>
-    <main class="form-page public-form">${heading(login?'로그인':'회원가입 신청',hire?`${hire.name} 팀 지원`:'')}
+    <main class="form-page public-form">${heading(ownerInvite?'운영진 계정 활성화':login?'로그인':'회원가입 신청',ownerInvite?'초대받은 이메일 주소를 입력해 주세요.':hire?`${hire.name} 팀 지원`:'')}
     <form class="panel form" data-form="${login?'login':'apply'}">
     ${hire?`<input type="hidden" name="recruitment" value="${hire.id}">`:''}
     ${field('email','이메일','type="email" autocomplete="email" maxlength="254" required')}
@@ -35,7 +35,7 @@
       <div class="row">${select('experience','밴드 활동 경험',[['no','없음'],['yes','있음']])}${select('years','활동 기간',[['1년 이내','1년 이내'],['1~3년','1~3년'],['3~5년','3~5년'],['5년 이상','5년 이상']])}</div>
       <fieldset><legend>선호 음악 장르</legend>${checks('genres',info.genres)}${field('otherGenre','기타 장르','maxlength="80"')}</fieldset>
       <label class="consent"><input name="consent" type="checkbox" required>가입 심사와 회원 관리를 위한 신청 정보 제공에 동의합니다.</label>`}
-    <button class="primary" type="submit">${login?'로그인':'가입 신청 보내기'}</button></form>
+    <button class="primary" type="submit">${ownerInvite?'운영진 계정 활성화':login?'로그인':'가입 신청 보내기'}</button></form>
     <p><a class="inline" href="#/${login?'apply':'login'}">${login?'가입 신청하기':'이미 신청하셨나요? 로그인'}</a></p></main>`;
   }
   const navIcon = (to) => `<span class="nav-icon nav-${to}" aria-hidden="true"></span>`;

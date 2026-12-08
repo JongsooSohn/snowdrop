@@ -20,6 +20,13 @@ import { adminView,memberTools,states } from './admin.js';
   let unmountFinder;
   let renderedRoute='';
   let schedulePreview;
+  let ownerInvite;
+  function readOwnerInvite() {
+    const invite=/^#\/invite\/([a-f0-9]{64})$/.exec(location.hash);
+    if (!invite) return;
+    ownerInvite=invite[1];
+    history.replaceState(null,'','#/apply');
+  }
   const defaultInfo={settings:{about:'스노우드롭은 수원에서 함께 합주하고 무대에 오르는 직장인 밴드 동호회입니다.',location:'경기도 수원시 인계동',publicMembers:'약 80명',publicTeams:'16개'},recruitment:[],parts:[],days:[],genres:[]};
   const notify=(text)=>{
     message.textContent=text;
@@ -229,7 +236,7 @@ import { adminView,memberTools,states } from './admin.js';
     unmountFinder?.();unmountFinder=null;
     resetPager();
     view=loadView();
-    if(!account.user) {
+    if(!account.user || ownerInvite&&['apply','login'].includes(view.name)) {
       if(view.name==='landing') {
         root.innerHTML=publicHome(publicInfo??defaultInfo);
         try {
@@ -242,7 +249,7 @@ import { adminView,memberTools,states } from './admin.js';
         const data=await info();
         if(token!==renderVersion)return;
         const hire=data.recruitment.find(x=>x.id===view.id);
-        root.innerHTML=publicForm(view.name,data,hire);
+        root.innerHTML=publicForm(view.name,data,hire,Boolean(ownerInvite));
         if(view.id&&!hire) notify('이 모집은 종료되었습니다. 일반 가입 신청서를 열었습니다.');
       }
       return;
@@ -374,10 +381,14 @@ import { adminView,memberTools,states } from './admin.js';
     const checked=(key)=>data.has(key);
     if(mode==='login'||mode==='apply'){
       if(mode==='apply') Object.assign(b,{parts:list('parts'),days:list('days'),genres:list('genres'),consent:checked('consent')});
+      const activating=Boolean(ownerInvite);
+      if (activating) b.ownerInvite=ownerInvite;
       await send(mode==='login'?'/login':'/apply',b);
+      ownerInvite=undefined;
       await syncSession();
-      location.hash=account.user?.status==='active'?'#/home':'#/account';
-      if(mode==='apply') notify('가입 신청을 보냈습니다. 운영진 승인 후 활동할 수 있습니다.');
+      location.hash=activating?'#/admin':account.user?.status==='active'?'#/home':'#/account';
+      if (activating) notify('운영진 계정을 활성화했습니다.');
+      else if(mode==='apply') notify('가입 신청을 보냈습니다. 운영진 승인 후 활동할 수 있습니다.');
       await refresh();
     }
     else if(mode==='post'){
@@ -500,12 +511,14 @@ import { adminView,memberTools,states } from './admin.js';
     if(target.type==='file' && target.name==='file' && target.files[0])notify('첨부 선택 · '+target.files[0].name);
   });
   window.addEventListener('hashchange',()=>{
+    readOwnerInvite();
     if(!['#about','#facts','#recruitment','#location'].includes(location.hash)) window.scrollTo({top:0});
     void refresh();
   });
   const check=()=>{if(account.user) void syncSession(true).catch(()=>{});};
   window.addEventListener('focus',check);
   setInterval(()=>{if(!document.hidden)check();},30_000);
+  readOwnerInvite();
   settingsOf();
   if(!location.hash||location.hash==='#/')root.innerHTML=publicHome(defaultInfo);
   void syncSession().then(refresh,refresh);

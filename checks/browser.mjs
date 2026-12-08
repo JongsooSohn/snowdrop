@@ -49,6 +49,12 @@ try {
   });
   assert.equal(gutter.policy,'stable both-edges');
   assert.ok(Math.abs(gutter.original-gutter.short)<1);
+  await desktop.goto(origin+'/#/invite/'+'a'.repeat(64));
+  await desktop.getByRole('heading',{name:'운영진 계정 활성화'}).waitFor();
+  assert.equal(new URL(desktop.url()).hash,'#/apply');
+  await desktop.getByRole('link',{name:'이미 신청하셨나요? 로그인'}).click();
+  await desktop.getByRole('heading',{name:'운영진 계정 활성화'}).waitFor();
+  assert.equal(new URL(desktop.url()).hash,'#/login');
   await desktop.close();
 
   const mobile=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,colorScheme:'light'});

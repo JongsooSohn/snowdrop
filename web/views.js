@@ -77,7 +77,7 @@
     const write=tab==='feed' && feed;
     return `<header class="channel-title"><h1>${esc(title)}</h1><div class="channel-actions">
         ${manager?`<a class="channel-manage" href="${route}/manage"${tab==='manage'?' aria-current="page"':''}>채널 관리</a>`:''}
-        ${write?button('글쓰기','compose','','primary write-post'):''}</div></header>
+        ${write?'<button type="button" class="primary write-post" data-action="compose"><span aria-hidden="true">+</span>글쓰기</button>':''}</div></header>
       <nav class="stream-tabs channel-tabs" aria-label="채널 메뉴">${tabs.map(([t,label])=>`<a href="${route}/${t}"${tab===t?' aria-current="page"':''}>${label}</a>`).join('')}</nav>
       ${tab==='feed'?`<section class="timeline"><div class="timeline-tools"><div><h2>최근 글</h2>${switcher}</div>${feed?`<a class="song-proposal" href="#/songs/share/${feed}">${navIcon('songs')}곡 제안</a>`:''}</div>
         <div id="pinned"></div><section id="feed-results" aria-label="게시글"></section><div id="next" class="page-sentinel"></div></section>

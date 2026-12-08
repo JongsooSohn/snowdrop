@@ -505,7 +505,18 @@ import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js'
       notify('댓글을 등록했습니다.');
     }
     else if(mode==='vote') await update('/polls/'+value+'/vote',b);
-    else if(mode==='poll') await update('/channels/'+view.id+'/polls',{...b,feed:view.feed,options:b.options.split(/\r?\n/).map(s=>s.trim()).filter(Boolean)});
+    else if(mode==='poll'){
+      const body={...b,feed:view.feed,fromChat:view.tab==='chat',options:b.options.split(/\r?\n/).map(s=>s.trim()).filter(Boolean)};
+      const path='/channels/'+view.id+'/polls';
+      if(!body.fromChat)await update(path,body);
+      else{
+        await send(path,body);
+        if(!form.isConnected)return;
+        form.reset();form.closest('details').open=false;
+        if(updateChat)await updateChat(true);else await refresh();
+        notify('투표를 채팅과 피드에 게시했습니다.');
+      }
+    }
     else if(mode==='preferences') {
       account.user.settings=await send('/preferences',b);settingsOf(account.user);form.querySelector('output').textContent='화면 설정을 저장했습니다.';
     }
@@ -629,12 +640,21 @@ import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js'
     if(!target.matches('form[data-form]')) return;
     event.preventDefault();
     const control=event.submitter;
+    if(target.dataset.sending)return;
+    target.dataset.sending='1';
+    const chatControls=target.dataset.form==='chat'?[...target.elements].filter(el=>!el.disabled):[];
+    const pending=submit(target);
+    for(const input of chatControls)input.disabled=true;
     if(control) control.disabled=true;
-    void submit(target).catch(error=>{
+    void pending.catch(error=>{
       const inline=target.querySelector('.compose-error');
       if(inline) inline.textContent=error.message;
       else failView(error);
-    }).finally(()=>{if(control)control.disabled=false;});
+    }).finally(()=>{
+      delete target.dataset.sending;
+      for(const input of chatControls)input.disabled=false;
+      if(control)control.disabled=false;
+    });
   });
   root.addEventListener('click',(event)=>{
     const menu=root.querySelector('.site-menu[open]');

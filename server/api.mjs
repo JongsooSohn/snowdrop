@@ -385,6 +385,7 @@ export function createApi(db, config) {
       const question=text(b.question,160);
       const poll=changedId(db.run('INSERT INTO polls(channel,author,question,options,closes) VALUES(?,?,?,?,?)',channel,user.id,question,JSON.stringify(options),b.closes?day(b.closes):null));
       const post=changedId(db.run("INSERT INTO posts(feed,author,body) VALUES(?,?,'')",feed.id,user.id));
+      if(b.fromChat===true)db.run('INSERT INTO chat_posts(post,shared) VALUES(?,1)',post);
       db.run('INSERT INTO poll_posts(post,poll) VALUES(?,?)',post,poll);
       return {id:poll,post};
     });

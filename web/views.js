@@ -107,12 +107,12 @@
         <form class="chat-form" data-form="chat" data-value="${feed}"><label class="field">메시지<textarea name="text" rows="2" maxlength="3000" placeholder="메시지를 입력하세요"></textarea></label>
         <label class="field">사진·동영상 첨부<input type="file" name="file" multiple aria-describedby="attachment-hint" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm"></label><small id="attachment-hint">최대 10개 · 합계 12MB</small>
         <ul class="upload-preview" aria-label="첨부 미리보기"></ul><p class="compose-error" role="alert"></p>
-        <div class="chat-send"><label><input type="checkbox" name="shared"> 피드로 보내기</label><button class="primary" type="submit">전송</button></div></form></section>`
+        <div class="chat-send"><label><input type="checkbox" name="shared"> 피드로 보내기</label><button class="primary" type="submit">전송</button></div></form>${newPollForm()}</section>`
       :`${tab==='polls'?switcher:''}<section id="channel-content"></section>`}`;
   }
   function chatMessage(p,archive=0) {
     return `<article class="chat-message"><header><strong>${esc(p.author)}</strong><time>${fmt(p.created)}</time>${p.shared?'<small>피드에 공유됨</small>':''}</header>${p.body?`<p>${esc(p.body)}</p>`:''}
-      ${p.media.length?`<div class="post-album${p.media.length>1?' is-multiple':''}">${p.media.map(m=>media(m,archive)).join('')}</div>`:''}</article>`;
+      ${p.poll?pollCard(p.poll,Boolean(archive)):''}${p.media.length?`<div class="post-album${p.media.length>1?' is-multiple':''}">${p.media.map(m=>media(m,archive)).join('')}</div>`:''}</article>`;
   }
   function recoveryCodeForm(person='') {
     return `<details class="panel padded"><summary>${person?'복구 코드 발급':'비밀번호 복구 코드'}</summary>
@@ -133,9 +133,12 @@
     return `<section class="panel padded poll-card"><h3>${esc(p.question)}</h3>${p.closes?`<p>마감 ${esc(p.closes)}</p>`:''}
       <form data-form="vote" data-value="${p.id}" class="form">${p.options.map((op,i)=>`<label class="vote"><input type="radio" name="choice" value="${i}" ${p.mine===i?'checked':''} ${closed?'disabled':'required'}>${esc(op)} <span>${p.votes.find(v=>v.choice===i)?.count??0}표</span></label>`).join('')}${closed?'':'<button class="secondary">투표 저장</button>'}</form></section>`;
   }
+  function newPollForm(){
+    return `<details class="panel padded"><summary>새 투표 만들기</summary><form class="form" data-form="poll">${field('question','질문','maxlength="160" required')}<label class="field">선택지 (줄마다 하나)<textarea name="options" rows="4" required></textarea></label>${field('closes','마감일','type="date"')}<button class="primary">투표 열기</button></form></details>`;
+  }
   function pollView(polls) {
     return `<div class="stack">${polls.map(p=>pollCard(p)).join('')||empty('등록된 투표가 없습니다.')}
-      <details class="panel padded"><summary>새 투표 만들기</summary><form class="form" data-form="poll">${field('question','질문','maxlength="160" required')}<label class="field">선택지 (줄마다 하나)<textarea name="options" rows="4" required></textarea></label>${field('closes','마감일','type="date"')}<button class="primary">투표 열기</button></form></details></div>`;
+      ${newPollForm()}</div>`;
   }
   function songItem(s,feed) {
     return `<article class="panel padded"><h3>${esc(s.title)}</h3><p>${esc(s.artist)} ${s.genre?'· '+esc(s.genre):''} ${s.difficulty?'· '+esc(s.difficulty):''}</p>${s.metadata?.parts?.length?`<p>악보 · ${esc(s.metadata.parts.join(', '))}</p>`:''}${s.metadata?.summary?`<p>${esc(s.metadata.summary)}</p>`:''}<div class="actions">

@@ -294,6 +294,25 @@ try {
   await mobile.locator('.site-menu summary').click();
   assert.equal(await mobile.locator('.site-menu nav').getByRole('link',{name:'어라운드'}).count(),1);
   assert.equal(await mobile.locator('.site-menu nav').getByRole('link',{name:'도파민즈'}).count(),0);
+  await post('/channels/'+partner+'/members',{person:person.id});
+  await post('/channels/'+third+'/members',{person:person.id});
+  await mobile.reload();
+  await mobile.locator('.site-menu summary').click();
+  for(const name of ['어라운드','도파민즈','모노그램'])await mobile.locator('.site-menu nav').getByRole('link',{name,exact:true}).waitFor();
+  const joined=await post('/chat/'+partnerFeed,{text:'가입 후 팀 피드',shared:true});
+  const joinedTimeline=await memberGet('/timeline');
+  assert.ok(joinedTimeline.items.some(x=>x.id===joined.id));
+  assert.ok(!joinedTimeline.items.some(x=>x.id===outside.id));
+  await post('/channels/'+partner+'/members',{person:person.id,action:'remove'});
+  assert.ok(!(await memberGet('/timeline')).items.some(x=>x.id===joined.id));
+  await mobile.goto(origin+'/#/home/chat');
+  await mobile.getByText('새 투표 만들기',{exact:true}).click();
+  await mobile.getByLabel('질문',{exact:true}).fill('다음 전체 합주');
+  await mobile.getByLabel('선택지 (줄마다 하나)').fill('토요일\n일요일');
+  await mobile.getByRole('button',{name:'투표 열기'}).click();
+  await mobile.locator('#chat-log').getByRole('heading',{name:'다음 전체 합주'}).waitFor();
+  await mobile.getByRole('link',{name:'피드',exact:true}).click();
+  await mobile.locator('#feed-results').getByRole('heading',{name:'다음 전체 합주'}).waitFor();
   for(const [index,channel] of [team,partner,third].entries()){
     await post('/admin/template',{channel,weekday:2,start:1200,priority:index});
     if(index<2)await post('/admin/template',{channel,weekday:3,start:1200,priority:index});

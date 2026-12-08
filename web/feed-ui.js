@@ -1,3 +1,4 @@
+import {photoPreview} from './albums.js';
 import {esc,replyRow,feedPost} from './views.js';
 import {read,page} from './cache.js';
 
@@ -11,6 +12,16 @@ export function clearAttachments(){
 export const selectedFiles=()=>attachments.map(item=>item.file);
 
 function paintAttachments(form){
+  for(const item of attachments.slice(0,6)){
+    if(!item.loading&&item.file.type.startsWith('image/')){
+      item.loading=true;
+      void photoPreview(item.file).then(blob=>{
+        if(blob&&attachments.includes(item)&&form.isConnected){
+          item.url=URL.createObjectURL(blob);paintAttachments(form);
+        }
+      });
+    }
+  }
   form.querySelector('.upload-preview').innerHTML=attachments.map(({file,url},i)=>
     `<li>${url&&i<6?`<img src="${url}" alt="">`:`<span>${file.type.startsWith('image/')?'사진':file.type.startsWith('video/')?'동영상':'파일'}</span>`}<button type="button" data-action="remove-file" data-value="${i}" aria-label="${esc(file.name)} 제외">×</button><small>${esc(file.name)}</small></li>`).join('');
 }
@@ -35,7 +46,7 @@ export function addFiles(input){
   if(incoming.some(f=>!f.size)){error.textContent='빈 파일은 첨부할 수 없습니다.';return;}
   if(picker==='visual'&&incoming.some(f=>f.type==='application/octet-stream')){error.textContent='이 형식은 파일 메뉴에서 첨부해 주세요.';return;}
   error.textContent='';
-  attachments.push(...incoming.map(file=>({file,url:file.type.startsWith('image/')?URL.createObjectURL(file):null})));
+  attachments.push(...incoming.map(file=>({file,url:null})));
   paintAttachments(input.form);
 }
 export function removeFile(control){

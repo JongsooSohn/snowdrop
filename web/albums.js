@@ -62,12 +62,27 @@ export function enqueuePhotos(feed,text,shared,files){
 }
 const hex=buffer=>Array.from(new Uint8Array(buffer),n=>n.toString(16).padStart(2,'0')).join('');
 const hash=async data=>hex(await crypto.subtle.digest('SHA-256',data));
+let previewTail=Promise.resolve();
+const previews=new WeakMap();
+export function photoPreview(file){
+  if(!previews.has(file)){
+    const task=previewTail.then(()=>thumbnail(file));
+    previewTail=task.catch(()=>{});
+    previews.set(file,task);
+  }
+  return previews.get(file);
+}
 async function thumbnail(file){
   let bitmap;
   try{
-    bitmap=await createImageBitmap(file);
-    const ratio=Math.min(1,480/Math.max(bitmap.width,bitmap.height)),canvas=document.createElement('canvas');
-    canvas.width=Math.max(1,Math.round(bitmap.width*ratio));canvas.height=Math.max(1,Math.round(bitmap.height*ratio));
+    const url=URL.createObjectURL(file),image=new Image();
+    try{
+      await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=reject;image.src=url;});
+      const ratio=Math.min(1,480/Math.max(image.naturalWidth,image.naturalHeight));
+      const width=Math.max(1,Math.round(image.naturalWidth*ratio)),height=Math.max(1,Math.round(image.naturalHeight*ratio));
+      bitmap=await createImageBitmap(file,{resizeWidth:width,resizeHeight:height,resizeQuality:'medium'});
+    }finally{image.removeAttribute('src');URL.revokeObjectURL(url);}
+    const canvas=document.createElement('canvas');canvas.width=bitmap.width;canvas.height=bitmap.height;
     const ctx=canvas.getContext('2d');
     ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
     return await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',0.8));
@@ -84,13 +99,25 @@ async function request(job,path,data,put=false){
   if(!result.ok)throw Object.assign(new Error(json.error??'사진 전송에 실패했습니다.'),{status:result.status});
   return json;
 }
+// Serialize full-file hashing so three large originals never occupy the JS heap together.
+let hashTail=Promise.resolve();
+function digestFile(file){
+  const pending=hashTail.then(async()=>{
+    const bytes=await file.arrayBuffer(),parts=[];
+    for(let offset=0;offset<bytes.byteLength;offset+=chunkSize){
+      parts.push(await hash(new Uint8Array(bytes,offset,Math.min(chunkSize,bytes.byteLength-offset))));
+    }
+    return {parts,checksum:parts.length===1?parts[0]:await hash(bytes)};
+  });
+  hashTail=pending.catch(()=>{});
+  return pending;
+}
 async function uploadFile(job,slot){
   const file=memory.get(key(job,slot))??await dbCall('photos','readonly',s=>s.get(key(job,slot))).catch(()=>null);
   if(!file)throw Object.assign(new Error('이어서 보낼 원본 사진을 다시 선택해 주세요.'),{reselect:true});
-  const bytes=await file.arrayBuffer(), parts=[];
-  for(let offset=0;offset<bytes.byteLength;offset+=chunkSize)parts.push(await hash(new Uint8Array(bytes,offset,Math.min(chunkSize,bytes.byteLength-offset))));
-  const preview=await thumbnail(file),thumb=preview?{hash:await hash(await preview.arrayBuffer()),size:preview.size}:null;
-  const plan=await request(job,'/file/'+slot,{parts,hash:parts.length===1?parts[0]:await hash(bytes),thumb});
+  const {parts,checksum}=await digestFile(file);
+  const preview=await photoPreview(file),thumb=preview?{hash:await hash(await preview.arrayBuffer()),size:preview.size}:null;
+  const plan=await request(job,'/file/'+slot,{parts,hash:checksum,thumb});
   if(plan.verified)return;
   const put=(part,blob)=>request(job,'/data/'+slot+'/'+part+plan.query,blob,true);
   if(thumb&&!plan.parts.includes(0))await put(0,preview);

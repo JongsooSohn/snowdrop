@@ -109,6 +109,30 @@ try {
   assert.equal(posts.length,1);
   assert.deepEqual(posts[0].media.map(m=>m.name),manifest.files.map(f=>f.name));
   assert.deepEqual(await ops('/media/'+posts[0].media[99].id,undefined,{bytes:true}),original);
+  let galleryPath='/channels/'+main.id+'/gallery',galleryCount=0;
+  while(galleryPath){
+    const page=await ops(galleryPath);
+    galleryCount+=page.items.filter(item=>item.post===published.id).length;
+    galleryPath=page.next?'/channels/'+main.id+'/gallery?before='+page.next:null;
+  }
+  assert.equal(galleryCount,100);
+  // Resume halfway through a single original, retaining all trailing bytes.
+  const splitAlbum='/albums/'+randomUUID(),chunkBytes=4*1024*1024;
+  const big=Buffer.concat([original,Buffer.alloc(chunkBytes,0x6d)]);
+  const sha=b=>createHash('sha256').update(b).digest('hex');
+  const bigManifest={...manifest,shared:false,files:[{name:'긴-원본.gif',type:'image/gif',size:big.length}]};
+  const parts=[big.subarray(0,chunkBytes),big.subarray(chunkBytes)];
+  await ops(splitAlbum,bigManifest);
+  const bigPlan={hash:sha(big),parts:parts.map(sha)};
+  const first=await ops(splitAlbum+'/file/0',bigPlan);
+  await ops(splitAlbum+'/data/0/1'+first.query,undefined,{binary:parts[0]});
+  assert.deepEqual((await ops(splitAlbum,bigManifest)).files[0].parts,[1]);
+  const next=await ops(splitAlbum+'/file/0',bigPlan);
+  await ops(splitAlbum+'/data/0/2'+next.query,undefined,{binary:parts[1]});
+  await ops(splitAlbum+'/verify/0',{});
+  const splitPost=await ops(splitAlbum+'/publish',{});
+  const splitMedia=(await ops(chatPath)).items.find(p=>p.id===splitPost.id).media[0];
+  assert.deepEqual(await ops('/media/'+splitMedia.id,undefined,{bytes:true}),big);
   const clip = Buffer.alloc(9*1024*1024,0x2d);
   clip.write('ftyp',4);
   await ops('/feed/'+main.feeds[0].id,{text:'Cloudflare 저장 확인',file:{name:'fixture.mp4',mime:'video/mp4',data:clip.toString('base64')}});

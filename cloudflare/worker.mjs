@@ -1,3 +1,4 @@
+import {albumUploadPath,albumService,receivePart,sqliteAlbumStore} from '../server/albums.mjs';
 import { DurableObject } from 'cloudflare:workers';
 import { randomBytes } from 'node:crypto';
 import { createApi } from '../server/api.mjs';
@@ -9,6 +10,20 @@ import { openCloudDatabase } from './database.mjs';
 const dbName = 'snowdrop-community';
 const privateHeaders = {...securityHeaders,'Cache-Control':'no-store'};
 
+function bucketStore(bucket){
+  return {
+    put:(key,bytes)=>bucket.put(key,bytes),
+    async read(key){
+      const object=await bucket.get(key);
+      if(!object)throw new Error('Missing album object');
+      return new Uint8Array(await object.arrayBuffer());
+    }
+  };
+}
+function uploadError(error){
+  const status=errorStatus(error);
+  return Response.json({error:status<500?error.message:'사진 저장소에 연결하지 못했습니다.'},{status,headers:privateHeaders});
+}
 function archiveSecret(storage,configured) {
   if (configured!==undefined) {
     if (new TextEncoder().encode(configured).length<32) throw new Error('SNOWDROP_SECRET must be at least 32 bytes.');
@@ -39,6 +54,7 @@ function responseAdapter(url) {
       for (const [key,value] of Object.entries(values??{})) headers.set(key,value);
       return this;
     },
+    stream(body){this.end(body);},
     end(body) { this.result = new Response(body??null,{status,headers}); },
   };
 }
@@ -47,14 +63,24 @@ export class SnowdropCommunity extends DurableObject {
   constructor(ctx,env) {
     super(ctx,env);
     this.db = openCloudDatabase(ctx.storage);
-    this.api = createApi(this.db,{
+    const config={
+      objects:env.ALBUM_FILES?bucketStore(env.ALBUM_FILES):sqliteAlbumStore(this.db),
       secret:archiveSecret(ctx.storage,env.SNOWDROP_SECRET),
       secure:true,
       ownerInvite:env.SNOWDROP_OWNER_INVITE,
-    });
+    };
+    this.api=createApi(this.db,config);
+    this.albums=albumService(this.db,config);
     this.env = env;
   }
 
+  authorizeAlbum(request){
+    try{return Response.json(this.albums.authorize(new URL(request.url),Object.fromEntries(request.headers)));}
+    catch(error){return uploadError(error);}
+  }
+  confirmAlbum(id,slot,part,hash){
+    this.albums.record(id,slot,part,hash);
+  }
   async dispatch(request) {
     const url = new URL(request.url);
     try {
@@ -89,6 +115,17 @@ export class SnowdropCommunity extends DurableObject {
 export default {
   async fetch(request,env) {
     const {pathname} = new URL(request.url);
+    if(request.method==='PUT'&&env.ALBUM_FILES&&albumUploadPath.test(pathname)){
+      try{
+        const community=env.SNOWDROP_COMMUNITY.getByName(dbName);
+        const auth=await community.authorizeAlbum(new Request(request.url,{headers:request.headers}));
+        if(!auth.ok)return auth;
+        const lease=await auth.json();
+        await receivePart(request.body,lease,bucketStore(env.ALBUM_FILES));
+        await community.confirmAlbum(lease.id,lease.slot,lease.part,lease.hash);
+        return Response.json({ok:true},{headers:privateHeaders});
+      }catch(error){return uploadError(error);}
+    }
     if (pathname === '/health' || pathname.startsWith('/api/')) {
       return env.SNOWDROP_COMMUNITY.getByName(dbName).dispatch(request);
     }

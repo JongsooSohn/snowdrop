@@ -164,7 +164,15 @@ try {
   await upload.setInputFiles({name:'무대.webp',mimeType:'image/webp',buffer:stagePhoto});
   assert.equal(await dialog.locator('.upload-preview li').count(),3);
   await mobile.screenshot({path:shots+'/compose-mobile.png',animations:'disabled'});
+  let releaseParts;
+  const uploadGate=new Promise(resolve=>{releaseParts=resolve;});
+  await mobile.route('**/api/albums/*/data/**',async route=>{await uploadGate;await route.continue();});
   await dialog.getByRole('button',{name:'전송'}).click();
+  await mobile.locator('#album-outbox progress').waitFor();
+  await dialog.getByLabel('메시지',{exact:true}).fill('사진 업로드 중에도 대화합니다');
+  await dialog.getByRole('button',{name:'전송'}).click();
+  await mobile.locator('#chat-log .outgoing').filter({hasText:'사진 업로드 중에도 대화합니다'}).waitFor();
+  releaseParts();
   const sentAlbum=mobile.locator('#chat-log .outgoing').filter({hasText:'다음 주 선곡 의견을 받습니다.'});
   await sentAlbum.waitFor();
   assert.equal(await sentAlbum.locator('img.post-media').count(),3);

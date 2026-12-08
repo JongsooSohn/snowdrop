@@ -1,3 +1,4 @@
+import {createHash,randomUUID} from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { createServer } from 'node:net';
@@ -53,12 +54,13 @@ function api(origin) {
   return async (path,data,options={}) => {
     const header = new Headers(options.headers);
     if (cookie) header.set('Cookie',cookie);
+    if(options.binary)header.set('Origin',origin);
     if (data) {
       header.set('Origin',origin);
       header.set('Content-Type','application/json');
     }
     const response = await fetch(origin+'/api'+path,{
-      method:data?'POST':'GET',headers:header,body:data?JSON.stringify(data):undefined,
+      method:options.binary?'PUT':data?'POST':'GET',headers:header,body:options.binary??(data?JSON.stringify(data):undefined),
     });
     const issued = response.headers.get('Set-Cookie');
     if (issued) cookie = issued.split(';')[0];
@@ -85,6 +87,28 @@ try {
   const sent=(await ops(chatPath)).items.find(row=>row.id===chat.id);
   assert.equal(sent.mine,true);
   assert.equal((await ops('/media/'+sent.media[0].id,undefined,{bytes:true})).toString(),'setlist');
+  // Exercise the actual dev R2 binding and its private upload path.
+  const album='/albums/'+randomUUID(), manifest={feed:main.feeds[0].id,text:'원본 100장 확인',shared:true,files:[]};
+  const original=Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==','base64');
+  const checksum=createHash('sha256').update(original).digest('hex');
+  for(let i=0;i<100;i++) manifest.files.push({name:'사진-'+i+'.gif',type:'image/gif',size:original.length});
+  await ops(album,manifest);
+  async function photo(slot){
+    const plan=await ops(album+'/file/'+slot,{hash:checksum,parts:[checksum]});
+    await ops(album+'/data/'+slot+'/1'+plan.query,undefined,{binary:original});
+    await ops(album+'/verify/'+slot,{});
+  }
+  for(let i=0;i<97;i++)await photo(i);
+  const resumed=await ops(album,manifest);
+  assert.equal(resumed.files.filter(f=>f.verified).length,97);
+  await ops(album+'/publish',{},{status:409});
+  for(let i=97;i<100;i++)await photo(i);
+  const published=await ops(album+'/publish',{});
+  assert.equal((await ops(album+'/publish',{})).id,published.id);
+  const posts=(await ops(chatPath)).items.filter(row=>row.id===published.id);
+  assert.equal(posts.length,1);
+  assert.deepEqual(posts[0].media.map(m=>m.name),manifest.files.map(f=>f.name));
+  assert.deepEqual(await ops('/media/'+posts[0].media[99].id,undefined,{bytes:true}),original);
   const clip = Buffer.alloc(9*1024*1024,0x2d);
   clip.write('ftyp',4);
   await ops('/feed/'+main.feeds[0].id,{text:'Cloudflare 저장 확인',file:{name:'fixture.mp4',mime:'video/mp4',data:clip.toString('base64')}});

@@ -1,3 +1,4 @@
+import {albumService,albumUploadPath,receivePart,sqliteAlbumStore} from './albums.mjs';
 import { getCatalog, getCatalogOptions } from './catalog-source.mjs';
 import { randomBytes, createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { hashPassword, authenticate, emailAddress, session, createSession, clearSession } from './auth.mjs';
@@ -121,6 +122,9 @@ export function createApi(db, config) {
   const get = (p,a,h) => add('GET',new RegExp('^'+p+'$'),a,h);
   const post = (p,a,h) => add('POST',new RegExp('^'+p+'$'),a,h);
   const id = '/([1-9][0-9]*)';
+  const objects=config.objects??sqliteAlbumStore(db);
+  const albums=albumService(db,{...config,objects});
+  albums.routes(get,post);
   const authAttempts = new Map();
 
   function limitAuth(address) {
@@ -315,14 +319,14 @@ export function createApi(db, config) {
   get('/channels'+id+'/gallery','active',({args,user,query}) => {
     const channel = idOf(args[0]);
     const scope = channelAccess(db,user,channel);
-    const items = db.all(`SELECT m.id,m.mime,m.name,m.post FROM media m JOIN posts p ON p.id=m.post
+    const items = db.all(`SELECT m.id,m.mime,m.name,m.post,af.preview FROM media m LEFT JOIN album_files af ON af.media=m.id JOIN posts p ON p.id=m.post
       JOIN feeds f ON f.id=p.feed WHERE f.channel=? AND p.id>? AND m.id<? AND (m.mime LIKE 'image/%' OR m.mime LIKE 'video/%') ORDER BY m.id DESC LIMIT 25`,
       channel,scope.after_post,query.has('before')?idOf(query.get('before')):Number.MAX_SAFE_INTEGER);
     const next = items.length===25?items[23].id:null;
     if(next) items.pop();
     return {items,next};
   });
-  get('/media'+id,'signed',({args,query,user,request,response}) => {
+  get('/media'+id,'signed',async({args,query,user,request,response}) => {
     const media = idOf(args[0]);
     const metadata=db.one('SELECT id,post,mime,name FROM media WHERE id=?',media);
     if(!metadata) fail(404,'첨부 파일이 없습니다.');
@@ -330,9 +334,11 @@ export function createApi(db, config) {
       if(!db.one('SELECT a.id FROM archives a JOIN archive_media am ON am.archive=a.id WHERE a.person=? AND a.id=? AND am.media=?',
         user.id,idOf(query.get('archive')),media)) fail(404,'첨부 파일이 없습니다.');
     } else visiblePost(db,user,metadata.post,true);
-    const tag = '"media-'+media+'"';
+    const preview=query.has('preview')&&!query.has('archive');
+    const tag = '"media-'+media+(preview?'-preview':'')+'"';
     response.setHeader('ETag',tag);
     if(!request.headers.range && request.headers['if-none-match']===tag) {response.writeHead(304).end();return;}
+    if(await albums.serve(metadata,preview,response))return;
     serveMedia(response,request,metadata,mediaBytes(db,media));
   });
   get('/archives'+id,'signed',({args,user}) => {
@@ -464,6 +470,12 @@ export function createApi(db, config) {
   get('/dues','signed',({user})=>db.all('SELECT month,amount,paid FROM dues WHERE person=? ORDER BY month DESC LIMIT 36',user.id));
   registerAdmin({get,post,id,db});
   return async function api(request,response,url) {
+    if(request.method==='PUT'&&albumUploadPath.test(url.pathname)){
+      const lease=albums.authorize(url,request.headers);
+      await receivePart(request,lease,objects);
+      albums.record(lease.id,lease.slot,lease.part,lease.hash);
+      return {ok:true};
+    }
     const path=url.pathname.slice(4);
     const match = routes.map(r=>({r,m:r.method===request.method?r.pattern.exec(path):null})).find(x=>x.m);
     if(!match) fail(404,'요청을 찾을 수 없습니다.');

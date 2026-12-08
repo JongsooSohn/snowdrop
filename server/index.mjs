@@ -1,3 +1,4 @@
+import {pipeline} from 'node:stream/promises';
 import { createServer } from 'node:http';
 import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
@@ -15,7 +16,7 @@ for (const [file, type] of Object.entries({
   'index.html':'text/html', 'style.css':'text/css', 'app.js':'text/javascript',
   'band.webp':'image/webp', 'daylight.webp':'image/webp','channel-cover.webp':'image/webp',
   'icon-home.svg':'image/svg+xml','icon-channels.svg':'image/svg+xml','icon-calendar.svg':'image/svg+xml',
-  'icon-songs.svg':'image/svg+xml','icon-account.svg':'image/svg+xml','solar-icons-license.txt':'text/plain', 'cache.js':'text/javascript','views.js':'text/javascript','feed-ui.js':'text/javascript', 'song-finder.js':'text/javascript','admin.js':'text/javascript',
+  'icon-songs.svg':'image/svg+xml','icon-account.svg':'image/svg+xml','solar-icons-license.txt':'text/plain', 'albums.js':'text/javascript','cache.js':'text/javascript','views.js':'text/javascript','feed-ui.js':'text/javascript', 'song-finder.js':'text/javascript','admin.js':'text/javascript',
 })) {
   const raw = readFileSync(new URL('../web/'+file,import.meta.url));
   assets.set('/'+file,{raw,gzip:gzipSync(raw),type,tag:'"'+createHash('sha256').update(raw).digest('hex')+'"'});
@@ -42,6 +43,7 @@ export async function startServer(options = {}) {
         if(requestUrl.pathname.startsWith('/api/')) {
           response.setHeader('Cache-Control','private, no-cache');
           if(!/^\/(api)\/(feed\/|media\/)/.test(requestUrl.pathname)) response.setHeader('Cache-Control','no-store');
+          response.stream=stream=>pipeline(stream,response);
           const result=await api(request,response,requestUrl);
           if(!response.writableEnded) {
             response.setHeader('Content-Type','application/json; charset=utf-8');

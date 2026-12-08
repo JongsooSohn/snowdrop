@@ -148,7 +148,7 @@ public final class MainActivity extends Activity {
             runOnUiThread(() -> {
                 String address=web.getUrl();
                 if (address==null || !sameOrigin(Uri.parse(address)) || backup!=null ||
-                    !filename.matches("snowdrop-archive-[0-9]+\\.json") || value.length()>190_000_000) return;
+                    !filename.matches("snowdrop-archive-[0-9]+(?:-part-[0-9]+)?\\.json") || value.length()>190_000_000) return;
                 backup=value;
                 Intent create=new Intent(Intent.ACTION_CREATE_DOCUMENT);
                 create.addCategory(Intent.CATEGORY_OPENABLE);

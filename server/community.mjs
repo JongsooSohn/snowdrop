@@ -67,8 +67,8 @@ function enrich(db,rows,size,person,preview) {
   const reactions=grouped(db.all(`SELECT post,kind,COUNT(*) AS count,MAX(person=?) AS mine FROM reactions
     WHERE post IN (SELECT value FROM json_each(?)) GROUP BY post,kind`,person,identifiers),'post');
   const media=grouped(db.all(`SELECT m.post,m.id,m.mime,m.name,m.digest,
-      COALESCE((SELECT SUM(length(c.bytes)) FROM media_chunks c WHERE c.media=m.id),length(m.bytes)) AS length
-    FROM media m WHERE m.post IN (SELECT value FROM json_each(?)) ORDER BY id`,identifiers),'post');
+      af.preview, COALESCE(af.size,(SELECT SUM(length(c.bytes)) FROM media_chunks c WHERE c.media=m.id),length(m.bytes)) AS length
+    FROM media m LEFT JOIN album_files af ON af.media=m.id WHERE m.post IN (SELECT value FROM json_each(?)) ORDER BY m.id`,identifiers),'post');
   const polls=new Map();
   if(rows.some(row=>row.poll_id)){
     const ids=JSON.stringify(rows.filter(row=>row.poll_id).map(row=>row.poll_id));

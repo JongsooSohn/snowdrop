@@ -1,3 +1,4 @@
+import {setAlbumUser,enqueuePhotos,paintAlbumJobs} from './albums.js';
 import {bindAlbumGestures,addFiles,removeFile,clearAttachments,selectedFiles,openPhoto,thread,olderReplies,refreshPost} from './feed-ui.js';
 import {mountSongFinder,queryFor,api as finderApi} from './song-finder.js';
 import { read,send,page,setCacheScope,archiveCache,archiveBlob,restoreBlob } from './cache.js';
@@ -58,6 +59,7 @@ import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js'
     const previous=account.user;
     const changed=!previous!==!current.user || previous?.revision!==current.user?.revision || previous?.id!==current.user?.id;
     account=current;
+    void setAlbumUser(current.user?.status==='active'?current.user.id:null);
     await setCacheScope(current.user);
     settingsOf(current.user);
     if(changed&&refresh) await render();
@@ -203,7 +205,7 @@ import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js'
     return `${heading(user.status==='pending'?'가입 승인 대기':'내 정보',user.name+' · '+(states[user.status]??''))}<div class="stack">${user.status==='pending'?'<p class="panel padded">가입 신청을 받았습니다. 운영진이 승인하면 메인 채널과 배정된 팀 채널을 이용할 수 있습니다.</p>':''}
       <details class="panel padded" open><summary>보관함</summary>
         ${account.archives.map(a=>`<p><a class="inline" href="#/archive/${a.id}">${esc(a.name)} · ${esc(fmt(a.frozen))}</a></p>`).join('')||empty('보관한 채널 기록이 없습니다.')}
-        <form class="form" data-form="restore">${field('backup','기록 백업 복원','type="file" accept=".json,application/json" required')}<button class="secondary">백업 열기</button></form>
+        <form class="form" data-form="restore">${field('backup','기록 백업 복원','type="file" accept=".json,application/json" multiple required')}<button class="secondary">백업 열기</button></form>
       </details>
       <details class="panel padded"><summary>환경설정</summary>${form}</details>
       <details class="panel padded"><summary>회비 납부</summary><p>온라인 납부 준비 중</p><div id="dues"></div></details>
@@ -240,7 +242,9 @@ import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js'
     return {name:'home'};
   }
   let chatTimer,updateChat;
+  window.addEventListener('album-published',()=>{if(updateChat)void updateChat(true).catch(failView);});
   async function openChat(feed,token){
+    paintAlbumJobs();
     const path='/chat/'+feed, log=byId('chat-log'), older=byId('older-chat'), scroll=log.parentElement;
     let newest=0,before=null,inFlight=null;
     const active=()=>token===renderVersion&&log.isConnected;
@@ -489,6 +493,12 @@ import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js'
     else if(mode==='chat'){
       const files=selectedFiles();
       if(!files.length&&!String(b.text??'').trim()) throw new Error('내용을 입력하거나 첨부 파일을 선택해 주세요.');
+      if(files.length&&files.every(file=>file.type.startsWith('image/'))){
+        enqueuePhotos(value,String(b.text??''),checked('shared'),files);
+        form.reset();clearAttachments();setChatTools(form,false);form.querySelector('.upload-preview').replaceChildren();
+        const pane=root.querySelector('.chat-scroll');if(pane)pane.scrollTop=pane.scrollHeight;
+        return;
+      }
       const content={text:b.text,files:await Promise.all(files.map(async file=>({mime:file.type,name:file.name,data:await readData(file)})))};
       await send('/chat/'+value,{...content,shared:checked('shared')});
       if(!form.isConnected)return;
@@ -523,22 +533,26 @@ import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js'
       account.user.settings=await send('/preferences',b);settingsOf(account.user);form.querySelector('output').textContent='화면 설정을 저장했습니다.';
     }
     else if(mode==='restore'){
-      if(!b.backup.size || b.backup.size>200*1024*1024) throw new Error('Snowdrop 백업 파일을 선택해 주세요.');
+      let restoredId;
+      for(const backupFile of data.getAll('backup')){
+      if(!backupFile.size || backupFile.size>200*1024*1024) throw new Error('Snowdrop 백업 파일을 선택해 주세요.');
       let backup;
-      try {backup=JSON.parse(await b.backup.text());} catch {throw new Error('백업 파일을 확인해 주세요.');}
+      try {backup=JSON.parse(await backupFile.text());} catch {throw new Error('백업 파일을 확인해 주세요.');}
       const archive=await send('/archives/restore',{id:backup?.id,proof:backup?.proof});
       const files=new Map(archive.feeds.flatMap(f=>f.items.flatMap(p=>p.media)).map(item=>[item.id,item]));
       for(const record of Array.isArray(backup.media)?backup.media:[]){
         const item=files.get(record?.id);
-        if(!item||typeof record.data!=='string'||!(/^[a-zA-Z0-9+/]+={0,2}$/).test(record.data)||record.data.length>16*1024*1024) continue;
+        if(!item||typeof record.data!=='string'||!(/^[a-zA-Z0-9+/]+={0,2}$/).test(record.data)||record.data.length!==4*Math.ceil(item.length/3)) throw new Error('백업 사진의 크기가 일치하지 않습니다.');
         const str=atob(record.data);
-        if(str.length>12*1024*1024) continue;
+        if(str.length!==item.length)throw new Error('백업 파일의 길이가 다릅니다.');
         const bytes=Uint8Array.from(str,c=>c.charCodeAt(0));
         const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
-        if(digest!==item.digest) continue;
+        if(digest!==item.digest)throw new Error('백업 파일의 원본 검증에 실패했습니다.');
         await restoreBlob(archive.id,item.id,new Blob([bytes],{type:item.mime}));
       }
-      await archiveCache(archive.id,archive);location.hash='#/archive/'+archive.id;
+      await archiveCache(archive.id,archive);restoredId=archive.id;
+      }
+      if(restoredId)location.hash='#/archive/'+restoredId;
     }
     else if(mode==='person') {
       if(['suspended','withdrawn'].includes(b.status)){
@@ -589,12 +603,23 @@ import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js'
     if(action==='archive-export'){
       const a=await archiveCache(Number(id))??await read('/archives/'+id);
       const attachments=a.feeds.flatMap(f=>f.items.flatMap(p=>p.media));
-      const attachmentsSize=attachments.reduce((sum,item)=>sum+item.length,0);
-      if(attachmentsSize>135*1024*1024)throw new Error('첨부가 135MB를 넘어 한 파일로 내보낼 수 없습니다. 보관함에서는 계속 볼 수 있습니다.');
-      const media=[];
-      for(const item of attachments) media.push({id:item.id,data:await readData(await archiveBlob(a.id,item))});
-      const payload=JSON.stringify({...a,media});
-      const filename='snowdrop-archive-'+id+'.json';
+      const groups=[[]];let size=0;
+      for(const item of attachments){
+        if(size&&size+item.length>48*1024*1024){groups.push([]);size=0;}
+        groups.at(-1).push(item);size+=item.length;
+      }
+      if(groups.length>1&&second===undefined){
+        const host=root.querySelector('[data-action="archive-export"]');
+        if(!host)return;
+        host.nextElementSibling?.classList.contains('backup-volumes')&&host.nextElementSibling.remove();
+        const volumes=document.createElement('div');volumes.className='backup-volumes';
+        volumes.innerHTML=groups.map((group,i)=>button('백업 '+(i+1)+'/'+groups.length+' 다운로드','archive-export',id+','+i)).join('');
+        host.after(volumes);return;
+      }
+      const part=Number(second??0),media=[];
+      for(const item of groups[part]) media.push({id:item.id,data:await readData(await archiveBlob(a.id,item))});
+      const payload=JSON.stringify(groups.length>1?{id:a.id,proof:a.proof,part:part+1,count:groups.length,media}:{...a,media});
+      const filename='snowdrop-archive-'+id+(groups.length>1?'-part-'+(part+1):'')+'.json';
       if(window.SnowdropAndroid?.saveBackup) window.SnowdropAndroid.saveBackup(filename,payload);
       else {
         const url=URL.createObjectURL(new Blob([payload],{type:'application/json'}));

@@ -180,3 +180,20 @@ CREATE TABLE IF NOT EXISTS poll_posts (
   post INTEGER PRIMARY KEY REFERENCES posts(id), poll INTEGER NOT NULL UNIQUE REFERENCES polls(id)
 );
 CREATE INDEX IF NOT EXISTS posts_chronological ON posts(created DESC,id DESC);
+
+CREATE TABLE IF NOT EXISTS albums (
+  id TEXT PRIMARY KEY, owner INTEGER NOT NULL REFERENCES people(id), feed INTEGER NOT NULL REFERENCES feeds(id),
+  caption TEXT NOT NULL, shared INTEGER NOT NULL, manifest TEXT NOT NULL, post INTEGER REFERENCES posts(id),
+  created INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS album_files (
+  album TEXT NOT NULL REFERENCES albums(id), slot INTEGER NOT NULL, plan TEXT NOT NULL, verified INTEGER NOT NULL DEFAULT 0,
+  media INTEGER UNIQUE REFERENCES media(id), size INTEGER NOT NULL, preview INTEGER NOT NULL,
+  PRIMARY KEY(album,slot)
+);
+CREATE TABLE IF NOT EXISTS album_parts (
+  album TEXT NOT NULL, slot INTEGER NOT NULL, part INTEGER NOT NULL, PRIMARY KEY(album,slot,part),
+  FOREIGN KEY(album,slot) REFERENCES album_files(album,slot)
+);
+
+CREATE TABLE IF NOT EXISTS album_chunks(key TEXT NOT NULL, offset INTEGER NOT NULL, bytes BLOB NOT NULL, PRIMARY KEY(key,offset));

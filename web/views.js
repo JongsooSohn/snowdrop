@@ -67,7 +67,7 @@
     const marker=archive?' data-archive-media="'+item.id+'"':'';
     if(item.mime==='application/octet-stream')return `<a class="chat-file" href="${src}" download="${esc(item.name)}"${marker}><span aria-hidden="true">⇩</span>${esc(item.name)}</a>`;
     if(!item.mime.startsWith('image/')) return `<video class="post-media" src="${src}"${marker} controls playsinline preload="none" aria-label="${esc(item.name)}"></video>`;
-    const image=`<img class="post-media" ${archive?'data-src':'src'}="${src}"${marker} alt="${esc(item.name)}" loading="lazy" decoding="async">`;
+    const image=`<img class="post-media" ${archive?'data-src':'src'}="${src+(item.preview&&!archive?'?preview=1':'')}"${!archive?' data-original="'+src+'"':''}${marker} alt="${esc(item.name)}" loading="lazy" decoding="async">`;
     return archive?image:`<button type="button" class="photo-open" data-action="photo-open" aria-label="${esc(item.name)} 크게 보기">${image}</button>`;
   }
   function replyRow(r){
@@ -104,14 +104,14 @@
       ${tab==='feed'?`<section class="timeline"><div class="timeline-tools"><div><h2>최근 글</h2>${c.kind==='main'?'':switcher}</div>${feed?`<a class="song-proposal" href="#/songs/share/${feed}">${navIcon('songs')}곡 제안</a>`:''}</div>
         <div id="pinned"></div><section id="feed-results" aria-label="게시글"></section><div id="next" class="page-sentinel"></div></section>`
       :tab==='chat'?`<section class="chat-pane"><header><h2>${c.kind==='main'?'전체 회원 채팅':esc(c.name)+' 채팅'}</h2>${switcher}</header>
-        <div class="chat-scroll"><button hidden type="button" id="older-chat" class="secondary">이전 대화 보기</button><div id="chat-log" aria-label="채팅 메시지"></div></div>
+        <div class="chat-scroll"><button hidden type="button" id="older-chat" class="secondary">이전 대화 보기</button><div id="chat-log" aria-label="채팅 메시지"></div><div id="album-outbox" data-feed="${feed}" aria-live="polite"></div></div>
         <form class="chat-form" data-form="chat" data-value="${feed}">
           <ul class="upload-preview" aria-label="첨부 미리보기"></ul><p class="compose-error" role="alert"></p>
           <div class="chat-compose-row">
             <button class="chat-plus" type="button" data-action="chat-tools" aria-label="첨부 메뉴" aria-expanded="false" aria-controls="chat-tools">＋</button>
           <div id="chat-tools" class="chat-tools" inert><div class="chat-tool-sheet">
             <div class="attach-choices">${[['visual','▧','사진·동영상'],['document','▤','파일'],['emoji','☺','이모티콘'],['poll','☑','투표']].map(([kind,icon,label])=>`<button type="button" data-action="chat-pick" data-value="${kind}"${kind==='emoji'?' aria-expanded="false" aria-controls="emoji-picker"':''}><span aria-hidden="true">${icon}</span>${label}</button>`).join('')}</div>
-            <small>최대 10개 · 합계 12MB</small>
+            <small>사진 최대 100장 · 장당 64MB<br>파일·동영상 포함 시 최대 10개 · 합계 12MB</small>
             <div id="emoji-picker" class="emoji-picker" hidden>${[['🎸','기타'],['🥁','드럼'],['🎤','마이크'],['🎵','음표'],['👏','박수'],['👍','좋아요'],['😊','미소'],['💚','초록 하트'],['🔥','불꽃'],['🎉','축하'],['🙌','환호'],['🤘','록']].map(([emoji,label])=>`<button type="button" data-action="insert-emoji" data-value="${emoji}" aria-label="${label}">${emoji}</button>`).join('')}</div>
           </div></div>
             <div class="chat-entry"><textarea name="text" aria-label="메시지" rows="1" maxlength="3000" placeholder="메시지 입력"></textarea>

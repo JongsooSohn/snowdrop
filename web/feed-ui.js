@@ -12,7 +12,7 @@ export const selectedFiles=()=>attachments.map(item=>item.file);
 
 function paintAttachments(form){
   form.querySelector('.upload-preview').innerHTML=attachments.map(({file,url},i)=>
-    `<li>${url?`<img src="${url}" alt="">`:`<span>${file.type.startsWith('video/')?'동영상':'파일'}</span>`}<button type="button" data-action="remove-file" data-value="${i}" aria-label="${esc(file.name)} 제외">×</button><small>${esc(file.name)}</small></li>`).join('');
+    `<li>${url&&i<6?`<img src="${url}" alt="">`:`<span>${file.type.startsWith('image/')?'사진':file.type.startsWith('video/')?'동영상':'파일'}</span>`}<button type="button" data-action="remove-file" data-value="${i}" aria-label="${esc(file.name)} 제외">×</button><small>${esc(file.name)}</small></li>`).join('');
 }
 export function addFiles(input){
   const picker=input.dataset.picker;
@@ -25,7 +25,11 @@ export function addFiles(input){
   input.value='';
   const all=selectedFiles().concat(incoming);
   const error=input.form.querySelector('.compose-error');
-  if(all.length>10 || all.reduce((sum,f)=>sum+f.size,0)>maxBytes){
+  const photos=all.every(file=>file.type.startsWith('image/'));
+  if(photos&&(all.length>100||all.some(file=>file.size>64*1024*1024))){
+    error.textContent='사진은 한 번에 최대 100장, 한 장당 64MB까지 선택할 수 있습니다.';return;
+  }
+  if(!photos&&(all.length>10 || all.reduce((sum,f)=>sum+f.size,0)>maxBytes)){
     error.textContent='첨부는 최대 10개, 합계 12MB까지 선택할 수 있습니다.';return;
   }
   if(incoming.some(f=>!f.size)){error.textContent='빈 파일은 첨부할 수 없습니다.';return;}
@@ -112,7 +116,7 @@ export function openPhoto(control){
   const [close,prev,next]=dialog.querySelectorAll('button');
   function show(){
     const photo=photos[index],image=dialog.querySelector('img');
-    image.src=photo.currentSrc||photo.src;image.alt=photo.alt;
+    image.src=photo.dataset.original||photo.currentSrc||photo.src;image.alt=photo.alt;
     dialog.querySelector('header span').textContent=(index+1)+' / '+photos.length;
     dialog.querySelector('footer p').textContent=photo.alt;
     prev.disabled=index===0;next.disabled=index===photos.length-1;

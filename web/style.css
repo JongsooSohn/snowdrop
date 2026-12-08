@@ -719,3 +719,6 @@ button:not([disabled]):active,a.primary:active{transform:scale(.96)}
   .member-mast .site-menu {margin-inline-start:auto}
   .member-mast .site-menu nav {left:auto;right:0}
 }
+
+.chat-pane #older-chat[hidden] {display:none}
+.chat-pane>details {margin-top:.85rem}

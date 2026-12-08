@@ -132,9 +132,9 @@ try {
   assert.equal(await dialog.locator('.upload-preview li').count(),3);
   await mobile.screenshot({path:shots+'/compose-mobile.png',animations:'disabled'});
   await dialog.getByRole('button',{name:'전송'}).click();
-  await mobile.getByText('다음 주 선곡 의견을 받습니다.',{exact:true}).waitFor();
+  await mobile.locator('#chat-log').getByText('다음 주 선곡 의견을 받습니다.',{exact:true}).waitFor();
   await mobile.getByRole('link',{name:'피드',exact:true}).click();
-  await mobile.getByText('다음 주 선곡 의견을 받습니다.',{exact:true}).waitFor();
+  await mobile.locator('#feed-results').getByText('다음 주 선곡 의견을 받습니다.',{exact:true}).waitFor();
   const album=mobile.locator('#feed-results article').first();
   assert.equal(await album.locator('.post-album .photo-open').count(),3);
   const postId=(await album.getAttribute('id')).slice(5);

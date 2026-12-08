@@ -251,6 +251,7 @@ import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js'
     log.innerHTML=initial.items.length?initial.items.reverse().map(chatMessage).join(''):empty('아직 대화가 없습니다.');
     scroll.scrollTop=scroll.scrollHeight;
     older.onclick=async()=>{
+      if(!before)return;
       older.disabled=true;
       try{
         const data=await page(path+'?before='+before);

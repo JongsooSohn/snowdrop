@@ -35,6 +35,67 @@ export function removeFile(control){
   paintAttachments(control.form);
 }
 
+// Track horizontal drags on the scrolling album. Vertical gestures and pinch zoom stay with the browser.
+export function bindAlbumGestures(root){
+  let drag=null;
+  let suppressClick=null;
+
+  function endDrag(event){
+    if(!drag || event.pointerId!==drag.id)return;
+    const {rail,active,startX,startLeft}=drag;
+    drag=null;
+    if(!active)return;
+    const max=rail.scrollWidth-rail.clientWidth;
+    const left=rail.getBoundingClientRect().left+rail.clientLeft;
+    const stops=Array.from(rail.children,item=>Math.min(max,Math.max(0,item.getBoundingClientRect().left-left+rail.scrollLeft)));
+    const nearest=value=>stops.reduce((best,n,i)=>Math.abs(n-value)<Math.abs(stops[best]-value)?i:best,0);
+    const from=nearest(startLeft);
+    let to=nearest(rail.scrollLeft);
+    const dx=event.clientX-startX;
+    if(event.type==='pointerup' && Math.abs(dx)>=28 && to===from){
+      to=Math.max(0,Math.min(stops.length-1,from-Math.sign(dx)));
+    }
+    rail.classList.remove('is-dragging');
+    if(rail.hasPointerCapture(event.pointerId))rail.releasePointerCapture(event.pointerId);
+    if(stops.length)rail.scrollTo({left:stops[to],behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+    if(event.type==='pointerup')suppressClick=rail;
+  }
+
+  root.addEventListener('pointerdown',event=>{
+    if(!event.isPrimary){
+      if(drag)endDrag({pointerId:drag.id,type:'pointercancel'});
+      return;
+    }
+    suppressClick=null;
+    const rail=event.target.closest('.post-album.is-multiple');
+    if(!rail || event.button!==0 || event.target.closest('video') || rail.scrollWidth<=rail.clientWidth+1)return;
+    drag={rail,id:event.pointerId,startX:event.clientX,startY:event.clientY,startLeft:rail.scrollLeft,active:false};
+  });
+  root.addEventListener('pointermove',event=>{
+    if(!drag || event.pointerId!==drag.id)return;
+    const dx=event.clientX-drag.startX,dy=event.clientY-drag.startY;
+    if(!drag.active){
+      if(Math.max(Math.abs(dx),Math.abs(dy))<7)return;
+      if(Math.abs(dx)<=Math.abs(dy)){drag=null;return;}
+      drag.active=true;
+      drag.rail.classList.add('is-dragging');
+      drag.rail.setPointerCapture(event.pointerId);
+    }
+    if(event.cancelable)event.preventDefault();
+    drag.rail.scrollLeft=drag.startLeft-dx;
+  });
+  window.addEventListener('pointerup',endDrag);
+  window.addEventListener('pointercancel',endDrag);
+  root.addEventListener('lostpointercapture',event=>{if(event.target===drag?.rail)endDrag(event);});
+  root.addEventListener('dragstart',event=>{if(event.target.closest('.post-album.is-multiple'))event.preventDefault();});
+  root.addEventListener('click',event=>{
+    if(suppressClick && event.detail>0 && suppressClick.contains(event.target)){
+      event.preventDefault();event.stopImmediatePropagation();
+    }
+    suppressClick=null;
+  },true);
+}
+
 export function openPhoto(control){
   const group=control.closest('.post-album, .gallery');
   const photos=Array.from(group.querySelectorAll('.photo-open img'));

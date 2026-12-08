@@ -1,10 +1,11 @@
-import {addFiles,removeFile,clearAttachments,selectedFiles,openPhoto,thread,olderReplies,refreshPost} from './feed-ui.js';
+import {bindAlbumGestures,addFiles,removeFile,clearAttachments,selectedFiles,openPhoto,thread,olderReplies,refreshPost} from './feed-ui.js';
 import {mountSongFinder,queryFor,api as finderApi} from './song-finder.js';
 import { read,send,page,setCacheScope,archiveCache,archiveBlob,restoreBlob } from './cache.js';
 import { recoveryCodeForm,esc,heading,button,field,select,empty,hour,fmt,publicHome,publicForm,shell,media,feedPost,channelView,rangeNav,calendarGrid,pollView } from './views.js';
 import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js';
 
   const root=document.querySelector('#app');
+  bindAlbumGestures(root);
   const message=document.querySelector('#feedback');
   const byId=(id)=>document.getElementById(id);
   let account={user:null,channels:[],archives:[]};

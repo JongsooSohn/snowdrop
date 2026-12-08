@@ -135,7 +135,44 @@ try {
   await album.locator('.comment-preview').getByText(/리허설 메모 26/).waitFor();
   assert.equal(await album.locator('.post-text').evaluate(el=>getComputedStyle(el).fontSize),'14px');
   await mobile.screenshot({path:shots+'/album-mobile.png',animations:'disabled'});
-  await album.getByRole('button',{name:'기타.webp 크게 보기',exact:true}).click();
+  const rail=album.locator('.post-album.is-multiple');
+  const bounds=await rail.evaluate(el=>{
+    el.scrollIntoView({block:'center'});
+    const box=el.getBoundingClientRect();
+    return {x:Math.floor(box.left+box.width/2),y:Math.floor(box.top+box.height/2),max:el.scrollWidth-el.clientWidth};
+  });
+  assert.ok(bounds.max>100);
+  const touch=await mobile.context().newCDPSession(mobile);
+  async function slide(dx,dy){
+    const dispatch=(type,points)=>touch.send('Input.dispatchTouchEvent',{type,touchPoints:points});
+    await dispatch('touchStart',[{x:bounds.x,y:bounds.y}]);
+    for(let i=1;i<=8;i++)await dispatch('touchMove',[{x:bounds.x+dx*i/8,y:bounds.y+dy*i/8}]);
+    await dispatch('touchEnd',[]);
+  }
+  const near=async value=>mobile.waitForFunction(({id,value})=>{
+    const row=document.querySelector('#post-'+id+' .post-album');
+    return Math.abs(row.scrollLeft-value)<2;
+  },{id:postId,value});
+  await slide(-110,3);
+  await mobile.waitForFunction(id=>document.querySelector('#post-'+id+' .post-album').scrollLeft>80,postId);
+  await slide(-115,2);
+  await near(bounds.max);
+  assert.equal(await mobile.locator('.photo-viewer[open]').count(),0);
+  for(let i=0;i<2;i++){
+    await mobile.mouse.move(bounds.x,bounds.y);
+    await mobile.mouse.down();
+    await mobile.mouse.move(bounds.x+135,bounds.y+2,{steps:12});
+    await mobile.mouse.up();
+    if(i===0)await mobile.waitForFunction(({id,max})=>document.querySelector('#post-'+id+' .post-album').scrollLeft<max-40,{id:postId,max:bounds.max});
+  }
+  await near(0);
+  const scrollBefore=await mobile.evaluate(()=>window.scrollY);
+  await slide(2,-110);
+  await mobile.waitForFunction(y=>window.scrollY>y+35,scrollBefore);
+  await near(0);
+  assert.equal(await mobile.locator('.photo-viewer[open]').count(),0);
+  await touch.detach();
+  await album.getByRole('button',{name:'기타.webp 크게 보기',exact:true}).tap();
   const viewer=mobile.getByRole('dialog',{name:'사진 크게 보기'});
   await viewer.getByRole('button',{name:'다음 사진'}).click();
   await viewer.getByRole('img',{name:'합주실.webp'}).waitFor();

@@ -55,23 +55,39 @@
       <main class="member-content" id="main">${content}</main></div>
       ${active?`<nav class="bottom-nav member-dock" aria-label="주 메뉴">${navigation}</nav>`:''}`;
   }
+  const glyphs={
+    like:'<path d="M20 5c-2.3-2-5.4-1.3-8 1.4C9.4 3.7 6.3 3 4 5c-3 2.8-2.1 6 .3 8.6L12 21l7.7-7.4C22.1 11 23 7.8 20 5Z"/>',
+    cheer:'<path d="m13 2-9 12h7l-1 8 10-13h-7l1-7Z"/>',
+    thread:'<path d="M21 11a8.8 8.8 0 0 1-9 8.7 12 12 0 0 1-4.1-.8L3 21l1.3-5A8.6 8.6 0 0 1 3 11a9 9 0 0 1 18 0Z"/>',
+    note:'<path d="M10 17V6l10-2v11M10 9l10-2"/><ellipse cx="7" cy="18" rx="3" ry="2.5"/><ellipse cx="17" cy="16" rx="3" ry="2.5"/>',
+    edit:'<path d="m5 16-1 4 4-1L20 7l-3-3L5 16ZM14 7l3 3"/>'
+  };
+  const glyph=k=>`<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${glyphs[k]}</svg>`;
   function media(item,archive=0) {
     const src='/api/media/'+item.id+(archive?'?archive='+archive:'');
     const marker=archive?' data-archive-media="'+item.id+'"':'';
-    return item.mime.startsWith('image/')?`<img class="post-media" ${archive?'data-src':'src'}="${src}"${marker} alt="${esc(item.name)}" loading="lazy" decoding="async">`:
-      `<video class="post-media" src="${src}"${marker} controls playsinline preload="none" aria-label="${esc(item.name)}"></video>`;
+    if(!item.mime.startsWith('image/')) return `<video class="post-media" src="${src}"${marker} controls playsinline preload="none" aria-label="${esc(item.name)}"></video>`;
+    const image=`<img class="post-media" ${archive?'data-src':'src'}="${src}"${marker} alt="${esc(item.name)}" loading="lazy" decoding="async">`;
+    return archive?image:`<button type="button" class="photo-open" data-action="photo-open" aria-label="${esc(item.name)} 크게 보기">${image}</button>`;
+  }
+  function replyRow(r){
+    return `<li class="comment-row"><span class="comment-avatar" aria-hidden="true">${esc(r.author?.slice(0,1))}</span><div><strong>${esc(r.author)}</strong><time>${fmt(r.created)}</time><p>${esc(r.body)}</p></div></li>`;
   }
   function feedPost(p,{archive=0,manager=false}={}) {
-    return `<article class="panel post" id="post-${p.id}"><div class="author"><span class="avatar" aria-hidden="true">${esc(p.author?.slice(0,1))}</span><div><strong>${esc(p.author)}</strong><time>${fmt(p.created)}</time></div></div>
-      ${p.body?`<p class="post-text">${esc(p.body)}</p>`:''}
-      ${p.song_id?`<div class="song-card"><strong>${esc(p.song_title)}</strong><span>${esc(p.song_artist)}</span>${p.song_url?`<a class="inline" href="${esc(p.song_url)}" target="_blank" rel="noopener">곡 듣기 ↗</a>`:''}</div>`:''}
-      ${p.media.map(item=>media(item,archive)).join('')}
-      <div class="actions reactions">${['like','cheer'].map(k=>{const r=p.reactions.find(x=>x.kind===k);const label=(k==='like'?'좋아요':'응원')+' '+(r?.count??0);return archive?`<span>${label}</span>`:`<button type="button" class="${r?.mine?'selected':''}" data-action="react" data-value="${p.id},${k},${r?.mine?'off':'on'}" aria-pressed="${!!r?.mine}">${label}</button>`;}).join('')}
-      ${archive?`<span>댓글 ${p.replies.length}</span>`:`<button type="button" data-action="thread" data-value="${p.id}" aria-controls="thread-${p.id}" aria-expanded="false">댓글 ${p.replies.length}</button>`}
-      ${manager&&!archive?button(p.pinned?'고정 해제':'공지 고정','pin',p.id+','+(p.pinned?'off':'on'),'inline'):''}</div>
-      ${archive && !p.replies.length?'':`<div class="post-thread" id="thread-${p.id}"${archive?'':' hidden'}>
-        ${p.replies.length?`<ul class="replies">${p.replies.map(r=>`<li><strong>${esc(r.author)}</strong> ${esc(r.body)}</li>`).join('')}</ul>`:''}
-        ${archive?'':`<form class="reply" data-form="reply" data-value="${p.id}"><input name="text" maxlength="1200" required aria-label="댓글" placeholder="댓글 남기기"><button type="submit" class="secondary">등록</button></form>`}</div>`}</article>`;
+    const count=p.replyCount??p.replies.length, last=p.replies.at(-1);
+    const group=p.media.length>1;
+    const body=p.body??'';
+    const cut=Math.min(220,body.split('\n').slice(0,5).join('\n').length);
+    const fold=body.length>cut+15;
+    return `<article class="panel post" id="post-${p.id}" data-manager="${manager?'1':'0'}"><header class="author"><span class="avatar" aria-hidden="true">${esc(p.author?.slice(0,1))}</span><div><strong>${esc(p.author)}</strong><time>${fmt(p.created)}</time></div>
+      ${manager&&!archive?`<details class="post-menu"><summary aria-label="게시글 관리">···</summary>${button(p.pinned?'고정 해제':'공지 고정','pin',p.id+','+(p.pinned?'off':'on'),'secondary')}</details>`:''}</header>
+      ${body?`<p class="post-text">${esc(fold?body.slice(0,cut):body)}${fold?`<span class="text-tail" hidden>${esc(body.slice(cut))}</span><button type="button" data-action="text-more" aria-expanded="false">더보기</button>`:''}</p>`:''}
+      ${p.media.length?`<div class="post-album${group?' is-multiple':''}" role="group" aria-label="첨부 ${p.media.length}개">${p.media.map(item=>media(item,archive)).join('')}</div>`:''}
+      ${p.song_id?`<div class="song-card"><span class="song-note">${glyph('note')}</span><div><strong>${esc(p.song_title)}</strong><span>${esc(p.song_artist)}</span></div>${p.song_url?`<a class="inline" href="${esc(p.song_url)}" target="_blank" rel="noopener">곡 듣기 ↗</a>`:''}</div>`:''}
+      <div class="actions reactions">${['like','cheer'].map(k=>{const r=p.reactions.find(x=>x.kind===k);const label=k==='like'?'좋아요':'응원', n=r?.count??0;return archive?`<span>${label} ${n}</span>`:`<button type="button" title="${label}" aria-label="${label} ${n}" data-action="react" data-value="${p.id},${k},${r?.mine?'off':'on'}" aria-pressed="${!!r?.mine}">${glyph(k)}<span>${n}</span></button>`;}).join('')}
+      ${archive?`<span>댓글 ${count}</span>`:`<button type="button" title="댓글" aria-label="댓글 ${count}" data-action="thread" data-value="${p.id}" aria-controls="thread-${p.id}" aria-expanded="false">${glyph('thread')}<span>${count}</span></button>`}</div>
+      ${!archive&&last?`<button type="button" class="comment-preview" data-action="thread" data-value="${p.id}" aria-controls="thread-${p.id}" aria-expanded="false"><span class="comment-avatar" aria-hidden="true">${esc(last.author?.slice(0,1))}</span><span><strong>${esc(last.author)}</strong> ${esc(last.body)}</span><span class="preview-arrow" aria-hidden="true">›</span></button><button type="button" class="view-comments" data-action="thread" data-value="${p.id}" aria-controls="thread-${p.id}" aria-expanded="false">댓글 ${count}개 전체보기</button>`:''}
+      ${archive?`<ul class="comment-list">${p.replies.map(replyRow).join('')}</ul>`:`<section class="post-thread" id="thread-${p.id}" aria-label="댓글" hidden><button type="button" class="older-replies" data-action="older-replies" hidden>이전 댓글 보기</button><ul class="comment-list"></ul><form class="reply" data-form="reply" data-value="${p.id}"><input name="text" maxlength="1200" required aria-label="댓글" placeholder="댓글 남기기"><button type="submit" class="secondary">등록</button></form></section>`}</article>`;
   }
   function channelView(c,tab,feed,manager,home=false) {
     const route=home?'#/home':'#/channels/'+c.id;
@@ -81,7 +97,7 @@
     const write=tab==='feed' && feed;
     return `<header class="channel-title"><h1>${esc(title)}</h1><div class="channel-actions">
         ${manager?`<a class="channel-manage" href="${route}/manage"${tab==='manage'?' aria-current="page"':''}>채널 관리</a>`:''}
-        ${write?'<button type="button" class="primary write-post" data-action="compose"><span aria-hidden="true">+</span>글쓰기</button>':''}</div></header>
+        ${write?`<button type="button" class="primary write-post" data-action="compose">${glyph('edit')}글쓰기</button>`:''}</div></header>
       <nav class="stream-tabs channel-tabs" aria-label="채널 메뉴">${tabs.map(([t,label])=>`<a href="${route}/${t}"${tab===t?' aria-current="page"':''}>${label}</a>`).join('')}</nav>
       ${tab==='feed'?`<section class="timeline"><div class="timeline-tools"><div><h2>최근 글</h2>${switcher}</div>${feed?`<a class="song-proposal" href="#/songs/share/${feed}">${navIcon('songs')}곡 제안</a>`:''}</div>
         <div id="pinned"></div><section id="feed-results" aria-label="게시글"></section><div id="next" class="page-sentinel"></div></section>
@@ -89,7 +105,7 @@
           <header><h2 id="compose-title">글쓰기</h2>${button('닫기','close-composer')}</header>
           <p class="post-destination">게시 위치 · <strong>${esc(c.name)} › ${esc(c.feeds.find(f=>f.id===feed)?.name)}</strong></p>
           <label class="field">게시글<textarea autofocus name="text" maxlength="3000" rows="4" placeholder="${esc(title)}에 공유할 이야기를 적어 주세요"></textarea></label>
-          <label class="field">사진·동영상 첨부<input name="file" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm"></label>
+          <label class="field">사진·동영상 첨부<input name="file" type="file" multiple aria-describedby="attachment-hint" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm"></label><small id="attachment-hint">최대 10개 · 합계 12MB</small><ul class="upload-preview" aria-label="첨부 미리보기"></ul>
           <p class="compose-error" role="alert"></p><button class="primary" type="submit">게시하기</button></form></dialog>`:''}`:'<section id="channel-content"></section>'}`;
   }
   function recoveryCodeForm(person='') {
@@ -119,4 +135,4 @@
   }
 
 
-export { recoveryCodeForm, esc, heading, button, field, select, checks, empty, hour, fmt, publicHome, publicForm, shell, media, feedPost, channelView, rangeNav, calendarGrid, pollView, songItem };
+export { replyRow, recoveryCodeForm, esc, heading, button, field, select, checks, empty, hour, fmt, publicHome, publicForm, shell, media, feedPost, channelView, rangeNav, calendarGrid, pollView, songItem };

@@ -587,3 +587,90 @@ button:not([disabled]):active,a.primary:active{transform:scale(.96)}
 .landing #facts {display:block}
 .landing #facts .fact-copy {padding-block:1.4rem}
 @media(max-width:48rem){.landing .hero{grid-template-columns:1fr}.landing .hero .fact-media{aspect-ratio:2.6/1}}
+
+/* Reading surfaces share a compact type scale; the root scale follows the member preference. */
+:root {--reading-size:.875rem;--reading-leading:1.52;--reading-radius:1rem}
+.member-layout {--workspace-accent:var(--accent);--workspace-selected:var(--tint);--workspace-subtle:var(--soft);font-size:var(--reading-size)}
+.member-layout :is(.heading h1,.ops-heading h1,.finder-heading h1,.channel-title h1){font-size:clamp(1.45rem,3vw,2rem);font-weight:750;letter-spacing:-.045em}
+.member-mast .profile-link {border:0;padding-inline:.35rem}
+.member-layout .sidebar nav a,.member-dock a {font-size:.875rem}
+.member-layout :is(.ops-layout,.ops-metrics,.finder-results,.calendar-day),.public-form .form {border-radius:var(--reading-radius)}
+.member-layout .finder-heading {padding-inline:0;background:none;border:0;box-shadow:none}
+.member-layout .finder-track,.member-layout .ops-body .admin-list li {padding-block:.9rem}
+.member-layout .ops-menu a[aria-current=page]{box-shadow:inset 3px 0 var(--workspace-accent)}
+.landing .landing-section h2 {border:0;padding-left:0;letter-spacing:-.045em}
+.landing .recruit-list li {padding-block:1.1rem}
+.landing .recruit-list,.landing .hero .intro {font-size:.9375rem;line-height:1.65}
+.channel-page .member-content {max-width:40rem}
+.channel-page .stream-tabs {gap:1.2rem;border-bottom:1px solid var(--line);padding:0;margin-top:.7rem}
+.channel-page .stream-tabs a,.channel-page .stream-tabs a[aria-current=page] {border-radius:0;border:0;border-bottom:3px solid transparent;background:transparent;color:var(--muted);padding:.5rem .12rem;font-size:.9375rem;font-weight:650}
+.channel-page .stream-tabs a[aria-current=page] {color:var(--ink);border-color:var(--accent)}
+.channel-actions .write-post,.timeline-tools .song-proposal {border-radius:2rem;font-size:.84rem;gap:.3rem}
+.channel-actions .channel-manage {border:0;padding-inline:.3rem;font-size:.8rem;color:var(--muted)}
+.timeline-tools {padding:.7rem .12rem}
+.timeline-tools h2 {font-size:.94rem}
+.timeline #feed-results {display:grid;gap:.85rem}
+.timeline .post {padding:clamp(1rem,2vw,1.3rem);border:1px solid var(--line);border-radius:var(--reading-radius);background:var(--panel);min-width:0}
+.timeline .author {gap:.6rem;position:relative}
+.timeline .author strong {font-size:.875rem;letter-spacing:-.025em}
+.timeline .author time {font-size:.75rem;line-height:1.4}
+.timeline .avatar,.comment-avatar {display:grid;place-items:center;border-radius:50%;background:var(--tint);color:var(--accent);font-weight:750}
+.timeline .avatar {width:2.25rem;height:2.25rem;font-size:.95rem}
+.post-menu {position:relative;margin-left:auto;align-self:start}
+.post-menu summary {list-style:none;min-width:2.75rem;min-height:2.75rem;display:grid;place-items:center;font-size:1.2rem;cursor:pointer;color:var(--muted)}
+.post-menu summary::-webkit-details-marker {display:none}
+.post-menu button {position:absolute;right:0;top:100%;z-index:2;white-space:nowrap}
+.timeline .post-text {font-size:var(--reading-size);line-height:var(--reading-leading);font-weight:400;color:var(--ink);max-inline-size:none;padding:.75rem 0;margin:0;white-space:pre-wrap;letter-spacing:-.012em}
+.post-text [data-action=text-more] {display:inline;background:none;border:0;color:var(--accent);font:inherit;font-weight:650;padding:.15rem .4rem}
+.post-album {min-width:0}
+.post-album.is-multiple {display:flex;gap:.45rem;overflow-x:auto;scroll-snap-type:x proximity;overscroll-behavior-x:contain;scrollbar-width:thin;padding-block:.12rem}
+.photo-open {display:block;overflow:hidden;border:0;padding:0;background:var(--soft);cursor:zoom-in;border-radius:.75rem;max-width:100%}
+.post-album:not(.is-multiple) .photo-open {width:100%}
+.post .post-album .post-media,.gallery .photo-open img {display:block;margin:0;width:100%;border-radius:.75rem}
+.post-album:not(.is-multiple) .post-media {aspect-ratio:3/2;max-height:24rem;object-fit:contain;background:var(--soft)}
+.post-album.is-multiple > * {flex:0 0 min(62%,13rem);width:min(62%,13rem);aspect-ratio:1;align-self:start;scroll-snap-align:start;border-radius:.65rem}
+.post .post-album.is-multiple .photo-open img,.post .post-album.is-multiple video {height:100%;aspect-ratio:1;object-fit:cover;max-height:none}
+.post-album.is-multiple video {max-width:min(62%,13rem)}
+.channel-page .gallery {grid-template-columns:repeat(3,minmax(0,1fr));gap:.35rem}
+.gallery .photo-open,.gallery .post-media {width:100%;aspect-ratio:1;border-radius:.45rem;object-fit:cover}
+.gallery .photo-open img {height:100%;border-radius:0}
+.timeline .song-card {display:flex;align-items:center;gap:.7rem;margin:.6rem 0 0;padding:.65rem .75rem;border:1px solid var(--line);border-radius:.75rem;background:var(--soft)}
+.song-note {display:grid;place-items:center;width:2.3rem;height:2.3rem;border-radius:.55rem;background:var(--tint)}
+.song-card>div {display:grid;gap:.05rem}.song-card>div span {font-size:.78rem}.song-card a {margin-left:auto}
+.timeline .reactions {display:flex;gap:.4rem;margin:.3rem 0 0}
+.timeline .reactions button {display:inline-flex;align-items:center;justify-content:center;gap:.35rem;font-size:.8rem;color:var(--muted);min-width:2.75rem;padding:.35rem;border-radius:2rem}
+.timeline .reactions button[aria-pressed=true] {color:var(--accent)}
+.timeline .reactions button[aria-pressed=true] svg {fill:var(--tint)}
+.comment-preview {display:flex;align-items:center;gap:.5rem;text-align:left;border:0;background:var(--soft);color:var(--ink);border-radius:.7rem;width:100%;min-height:2.75rem;padding:.45rem .65rem;font-size:.8125rem}
+.comment-avatar {flex:none;width:1.55rem;height:1.55rem;font-size:.72rem}
+.comment-preview>span:nth-child(2) {white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.preview-arrow {margin-left:auto;color:var(--muted);font-size:1.2rem}
+.view-comments,.older-replies {border:0;background:none;color:var(--muted);font-size:.8rem;min-height:2.75rem;padding:.2rem .15rem;font-weight:620}
+.post:has(.post-thread:not([hidden])) .comment-preview,.post:has(.post-thread:not([hidden])) .view-comments {display:none}
+.post-thread:not([hidden]) {border-top:1px solid var(--line);margin-top:.2rem;padding-top:.65rem}
+.comment-list,.upload-preview {list-style:none;padding:0;margin:0}
+.comment-row {display:flex;gap:.6rem;align-items:start;padding:.55rem 0;font-size:.8125rem;overflow-wrap:anywhere}
+.comment-row time {font-size:.72rem;margin-left:.5rem}
+.comment-row p {color:var(--ink);white-space:pre-wrap;line-height:1.55}
+.post .reply {margin-top:.5rem}.post .reply input {font-size:.875rem}
+.upload-preview {display:flex;gap:.5rem;overflow:auto}.upload-preview:empty {display:none}
+.upload-preview li {flex:0 0 5.25rem;min-width:0;position:relative}
+.upload-preview img,.upload-preview li>span {width:5.25rem;aspect-ratio:1;border-radius:.6rem;object-fit:cover;background:var(--soft);display:grid;place-items:center}
+.upload-preview small {display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.upload-preview button {position:absolute;right:0;top:0;border:0;border-radius:50%;background:#1b231f;color:white;width:1.8rem;height:1.8rem;font-size:1.15rem}
+.photo-viewer {width:min(92vw,60rem);max-height:94dvh;padding:.8rem;border:0;border-radius:1rem;background:#151918;color:#fff}
+.photo-viewer::backdrop {background:#101412dd}
+.photo-viewer header,.photo-viewer footer {display:flex;justify-content:space-between;align-items:center;gap:.75rem}
+.photo-viewer header span,.photo-viewer footer p {color:#e5eae6;font-size:.85rem;overflow-wrap:anywhere}
+.photo-viewer img {width:100%;height:min(65dvh,46rem);object-fit:contain}
+.photo-viewer button {background:#303632;color:#fff;border:0;border-radius:50%;min-width:2.75rem;min-height:2.75rem;font-size:1.45rem}
+.photo-viewer button:disabled {opacity:.28}
+@media(max-width:48rem){
+  .channel-page.wrap {width:calc(100% - 1.5rem)}
+  .channel-page .member-content {padding-top:1rem}
+  .channel-page .stream-tabs {gap:1rem}
+  .timeline .post {padding:.95rem;border-radius:.95rem}
+  .post-album.is-multiple > * {flex-basis:min(64%,11.25rem);width:min(64%,11.25rem)}
+  .member-layout .ops-menu a[aria-current=page]{box-shadow:inset 0 -2px var(--workspace-accent)}
+  .photo-viewer {width:100%;max-width:100%;border-radius:.85rem}
+}

@@ -1,3 +1,4 @@
+import {addFiles,removeFile,clearAttachments,selectedFiles,openPhoto,thread,olderReplies,refreshPost} from './feed-ui.js';
 import {mountSongFinder,queryFor,api as finderApi} from './song-finder.js';
 import { read,send,page,setCacheScope,archiveCache,archiveBlob,restoreBlob } from './cache.js';
 import { recoveryCodeForm,esc,heading,button,field,select,empty,hour,fmt,publicHome,publicForm,shell,media,feedPost,channelView,rangeNav,calendarGrid,pollView } from './views.js';
@@ -239,6 +240,7 @@ import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js'
   }
   async function render() {
     const token=++renderVersion;
+    clearAttachments();
     unmountFinder?.();unmountFinder=null;
     resetPager();
     view=loadView();
@@ -275,7 +277,7 @@ import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js'
       const manager=user.role==='admin'||channel.membership==='manager';
       memberContent(user,home?'home':'channel',channelView(channel,tab,feed,manager,home),channel.id);
       if(tab==='feed') {
-        void attachPager({path:'/feed/'+feed,make:p=>feedPost(p,{manager}),results:'feed-results',kind:'feed',token});
+        void attachPager({path:'/feed/'+feed+'?preview=1',make:p=>feedPost(p,{manager}),results:'feed-results',kind:'feed',token});
       } else if(tab==='gallery'){
         byId('channel-content').innerHTML='<div id="gallery" class="gallery"></div><div id="next" class="page-sentinel"></div>';
         void attachPager({path:'/channels/'+channel.id+'/gallery',make:item=>media(item),results:'gallery',kind:'gallery',token});
@@ -288,7 +290,7 @@ import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js'
         if(token===renderVersion) byId('channel-content').innerHTML=memberTools(channel.id,data);
       } else if(token===renderVersion) byId('channel-content').innerHTML=empty('이 메뉴를 이용할 수 없습니다.');
     } else if(view.name==='post'){
-      const post=await read('/posts/'+view.id);
+      const post=await read('/posts/'+view.id+'?preview=1');
       if(token!==renderVersion)return;
       const channel=channels.find(c=>c.id===post.channel);
       const href=channel?.kind==='main'?'#/home/feed/'+post.feed:'#/channels/'+post.channel+'/feed/'+post.feed;
@@ -439,13 +441,19 @@ import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js'
       notify(channel.name+'에 곡을 제안했습니다.');
     }
     else if(mode==='post'){
-      const file=b.file?.size?b.file:null;
-      if(file?.size>12*1024*1024) throw new Error('첨부는 최대 12MB입니다.');
-      if(!file&&!String(b.text??'').trim()) throw new Error('내용을 입력하거나 첨부 파일을 선택해 주세요.');
-      const content={text:b.text,file:file?{mime:file.type,name:file.name,data:await readData(file)}:null};
+      const files=selectedFiles();
+      if(!files.length&&!String(b.text??'').trim()) throw new Error('내용을 입력하거나 첨부 파일을 선택해 주세요.');
+      const content={text:b.text,files:await Promise.all(files.map(async file=>({mime:file.type,name:file.name,data:await readData(file)})))};
       await send('/feed/'+value,content);byId('post-dialog')?.close();await refresh();window.scrollTo({top:0});notify('게시했습니다.');
     }
-    else if(mode==='reply') await update('/posts/'+value+'/reply',b,'댓글을 등록했습니다.');
+    else if(mode==='reply'){
+      const post=form.closest('article');
+      await send('/posts/'+value+'/reply',b);
+      form.reset();
+      const updated=await refreshPost(post,true);
+      updated?.querySelector('.reply input')?.focus({preventScroll:true});
+      notify('댓글을 등록했습니다.');
+    }
     else if(mode==='vote') await update('/polls/'+value+'/vote',b);
     else if(mode==='poll') await update('/channels/'+view.id+'/polls',{...b,options:b.options.split(/\r?\n/).map(s=>s.trim()).filter(Boolean)});
     else if(mode==='preferences') {
@@ -504,18 +512,18 @@ import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js'
   }
   async function action(action,value){
     const [id,second,third]=(value??'').split(',');
-    if(action==='thread') {
-      const region=byId('thread-'+id);
-      region.hidden=!region.hidden;
-      byId('post-'+id).querySelector('[data-action="thread"]').setAttribute('aria-expanded',String(!region.hidden));
-    }
     if(action==='close-share')byId('share-dialog').close();
     if(action==='compose') byId('post-dialog')?.showModal();
     if(action==='close-composer') byId('post-dialog')?.close();
     if(action==='logout'){
       await send('/logout',{});await syncSession();location.hash='#/';await refresh();
     }
-    if(action==='react') await update('/posts/'+id+'/react',{kind:second,enabled:third==='on'},'');
+    if(action==='react'){
+      const post=byId('post-'+id);
+      await send('/posts/'+id+'/react',{kind:second,enabled:third==='on'});
+      const updated=await refreshPost(post,!post.querySelector('.post-thread').hidden);
+      updated?.querySelector('[data-action="react"][data-value*=",'+second+',"]')?.focus({preventScroll:true});
+    }
     if(action==='pin') await update('/posts/'+id+'/pin',{enabled:second==='on'});
     if(action==='archive-export'){
       const a=await archiveCache(Number(id))??await read('/archives/'+id);
@@ -584,7 +592,20 @@ import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js'
     const clicked=event.target.closest('[data-action]');
     if(!clicked)return;
     event.preventDefault();
-    if(['compose','close-composer','thread'].includes(clicked.dataset.action)) {
+    const kind=clicked.dataset.action;
+    if(kind==='photo-open'){openPhoto(clicked);return;}
+    if(kind==='remove-file'){removeFile(clicked);return;}
+    if(kind==='text-more'){
+      const tail=clicked.previousElementSibling;
+      tail.hidden=!tail.hidden;clicked.textContent=tail.hidden?'더보기':'접기';clicked.setAttribute('aria-expanded',String(!tail.hidden));return;
+    }
+    if(kind==='thread'||kind==='older-replies'){
+      const post=clicked.closest('article');
+      clicked.disabled=true;
+      const task=kind==='thread'?thread(post,post.querySelector('.post-thread').hidden):olderReplies(clicked);
+      void task.catch(failView).finally(()=>clicked.disabled=false);return;
+    }
+    if(['compose','close-composer'].includes(clicked.dataset.action)) {
       void action(clicked.dataset.action,clicked.dataset.value).catch(failView);
       return;
     }
@@ -618,7 +639,7 @@ import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js'
       document.documentElement.dataset.theme=target.form.elements.theme.value;
       document.documentElement.dataset.size=target.form.elements.font.value;
     }
-    if(target.type==='file' && target.name==='file' && target.files[0])notify('첨부 선택 · '+target.files[0].name);
+    if(target.type==='file' && target.name==='file')addFiles(target);
   });
   document.querySelector('.skip').addEventListener('click',event=>{
     event.preventDefault();

@@ -226,10 +226,11 @@ export function createApi(db, config) {
     if (!feed) fail(404,'피드를 찾을 수 없습니다.');
     const {after_post} = channelAccess(db,user,feed.channel);
     const before = query.has('before')?idOf(query.get('before')):Number.MAX_SAFE_INTEGER;
-    const tag = `"feed-${feed.id}-${user.id}-${user.revision}-${feed.revision}-${before}"`;
+    const preview=query.get('preview')==='1';
+    const tag = `"feed-${preview?'brief-':''}${feed.id}-${user.id}-${user.revision}-${feed.revision}-${before}"`;
     response.setHeader('ETag',tag);
     if (request.headers['if-none-match']===tag) { response.writeHead(304).end(); return; }
-    const page = feedPage(db,feed.id,after_post,before,20,user.id);
+    const page = feedPage(db,feed.id,after_post,before,20,user.id,preview);
     return {...page, pinned:before===Number.MAX_SAFE_INTEGER?
       db.one('SELECT id,body FROM posts WHERE feed=? AND id>? AND pinned=1 ORDER BY id DESC LIMIT 1',feed.id,after_post)??null:null};
   });
@@ -237,20 +238,35 @@ export function createApi(db, config) {
     const feed = db.one('SELECT * FROM feeds WHERE id=?',idOf(args[0]));
     if(!feed) fail(404,'피드를 찾을 수 없습니다.');
     channelAccess(db,user,feed.channel);
-    const file = fileFrom(body.file);
+    const attachments=body.files??(body.file?[body.file]:[]);
+    if(!Array.isArray(attachments)||attachments.length>10) fail(400,'한 게시글에 최대 10개까지 첨부할 수 있습니다.');
+    const files=attachments.map(item=>{
+      const file=fileFrom(item);
+      if(!file) fail(400,'첨부 파일을 확인해 주세요.');
+      return file;
+    });
+    if(files.reduce((total,file)=>total+file.bytes.length,0)>attachmentLimit) fail(413,'첨부 파일의 합계는 최대 12MB입니다.');
     const song = body.song ? idOf(body.song):null;
     if(song && !db.one('SELECT id FROM songs WHERE id=?',song)) fail(404,'곡을 찾을 수 없습니다.');
-    const content = text(body.text??'',3000,!file&&!song);
+    const content = text(body.text??'',3000,!files.length&&!song);
     return db.transaction(()=>{
       const postId = changedId(db.run('INSERT INTO posts(feed,author,body) VALUES(?,?,?)',feed.id,user.id,content));
-      if(file) saveMedia(db,postId,file,createHash('sha256').update(file.bytes).digest('hex'));
+      for(const file of files) saveMedia(db,postId,file,createHash('sha256').update(file.bytes).digest('hex'));
       if(song) db.run('INSERT INTO song_posts VALUES(?,?)',postId,song);
       return {id:postId};
     });
   });
-  get('/posts'+id,'active',({args,user})=>{
+  get('/posts'+id,'active',({args,user,query})=>{
     const post=visiblePost(db,user,idOf(args[0]));
-    return {...feedPage(db,post.feed,post.id-1,post.id+1,1,user.id).items[0],feed:post.feed,channel:post.channel};
+    return {...feedPage(db,post.feed,post.id-1,post.id+1,1,user.id,query.get('preview')==='1').items[0],feed:post.feed,channel:post.channel};
+  });
+  get('/posts'+id+'/replies','active',({args,user,query})=>{
+    const post=visiblePost(db,user,idOf(args[0]));
+    const before=query.has('before')?idOf(query.get('before')):Number.MAX_SAFE_INTEGER;
+    const rows=db.all(`SELECT r.id,r.body,r.created,u.name AS author FROM replies r JOIN people u ON u.id=r.author
+      WHERE r.post=? AND r.id<? ORDER BY r.id DESC LIMIT 25`,post.id,before);
+    const next=rows.length>24?rows[23].id:null;
+    return {items:rows.slice(0,24).reverse(),next};
   });
   post('/posts'+id+'/reply','active',({args,user,body}) => {
     const p = visiblePost(db,user,idOf(args[0]));

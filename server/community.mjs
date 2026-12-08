@@ -25,7 +25,7 @@ const selectPosts = `
  FROM posts p JOIN people u ON u.id=p.author
  LEFT JOIN song_posts ps ON ps.post=p.id LEFT JOIN songs s ON s.id=ps.song
  WHERE p.feed=? AND p.id>? AND p.id<?`;
-export function feedPage(db, feed, since, before, size, person) {
+export function feedPage(db, feed, since, before, size, person, preview = false) {
   const rows = db.all(selectPosts+' ORDER BY p.id DESC LIMIT ?',feed,since,before,size+1);
   const next = rows.length > size ? rows[size-1].id : null;
   if (next) rows.pop();
@@ -40,14 +40,16 @@ export function feedPage(db, feed, since, before, size, person) {
     }
     return buckets;
   };
+  const latestOnly = preview ? 'AND r.id=(SELECT MAX(last.id) FROM replies last WHERE last.post=r.post)' : '';
   const replies=grouped(db.all(`SELECT r.post,r.id,r.body,r.created,u.name AS author FROM replies r
-    JOIN people u ON u.id=r.author WHERE r.post IN (SELECT value FROM json_each(?)) ORDER BY r.id`,identifiers),'post');
+    JOIN people u ON u.id=r.author WHERE r.post IN (SELECT value FROM json_each(?)) ${latestOnly} ORDER BY r.id`,identifiers),'post');
+  const totals=preview?new Map(db.all('SELECT post,COUNT(*) AS n FROM replies WHERE post IN (SELECT value FROM json_each(?)) GROUP BY post',identifiers).map(r=>[r.post,r.n])):null;
   const reactions=grouped(db.all(`SELECT post,kind,COUNT(*) AS count,MAX(person=?) AS mine FROM reactions
     WHERE post IN (SELECT value FROM json_each(?)) GROUP BY post,kind`,person,identifiers),'post');
   const media=grouped(db.all(`SELECT m.post,m.id,m.mime,m.name,m.digest,
       COALESCE((SELECT SUM(length(c.bytes)) FROM media_chunks c WHERE c.media=m.id),length(m.bytes)) AS length
     FROM media m WHERE m.post IN (SELECT value FROM json_each(?)) ORDER BY id`,identifiers),'post');
-  const items=rows.map(p=>({...p,replies:replies.get(p.id)??[],reactions:reactions.get(p.id)??[],media:media.get(p.id)??[]}));
+  const items=rows.map(p=>({...p,...(preview?{replyCount:totals.get(p.id)??0}:{}),replies:replies.get(p.id)??[],reactions:reactions.get(p.id)??[],media:media.get(p.id)??[]}));
   return {items,next};
 }
 

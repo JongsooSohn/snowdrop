@@ -1,6 +1,6 @@
 import {mountSongFinder,queryFor,api as finderApi} from './song-finder.js';
 import { read,send,page,setCacheScope,archiveCache,archiveBlob,restoreBlob } from './cache.js';
-import { esc,heading,button,field,select,empty,hour,fmt,publicHome,publicForm,shell,media,feedPost,channelView,rangeNav,calendarGrid,pollView,upcomingPanel } from './views.js';
+import { esc,heading,button,field,select,empty,hour,fmt,publicHome,publicForm,shell,media,feedPost,channelView,rangeNav,calendarGrid,pollView } from './views.js';
 import { adminView,memberTools,states } from './admin.js';
 
   const root=document.querySelector('#app');
@@ -90,7 +90,7 @@ import { adminView,memberTools,states } from './admin.js';
     function setPinned(data) {
       if(!byId('pinned')) return;
       pinned=data.pinned;
-      byId('pinned').innerHTML=pinned?`<a class="pin" href="#post-${pinned.id}" data-action="pinned"><span>고정 공지</span>${esc(pinned.body||'합주·채널 공지')}</a>`:'';
+      byId('pinned').innerHTML=pinned?`<details class="pinned-note"><summary><strong>공지</strong><span>${esc(pinned.body||'채널 공지')}</span></summary><p>${esc(pinned.body||'첨부된 공지입니다.')}</p><a class="inline" href="#post-${pinned.id}" data-action="pinned">게시글로 이동</a></details>`:'';
     }
     function replace(data) {
       if(token!==renderVersion||!first()) return;
@@ -175,13 +175,6 @@ import { adminView,memberTools,states } from './admin.js';
     }
     return {days:span,from:span.find(d=>d.key).key,until:span.at(-1).key};
   }
-  async function showUpcoming(token) {
-    const from=dateToday();
-    const end=new Date(from);
-    end.setUTCDate(end.getUTCDate()+8);
-    const events=await page('/calendar?from='+dateKey(from)+'&until='+dateKey(end),{ttl:30_000});
-    if(token===renderVersion&&byId('feed-context')) byId('feed-context').innerHTML=upcomingPanel(events.filter(e=>e.kind==='rehearsal'));
-  }
   async function renderCalendar(target,channel,token) {
     const {days,from,until}=dates();
     const path='/calendar?from='+from+'&until='+until+(channel?'&channel='+channel:'');
@@ -198,6 +191,7 @@ import { adminView,memberTools,states } from './admin.js';
   function accountPage(user) {
     const form=`<form class="form" data-form="preferences">
       ${select('theme','화면 모드',[['system','시스템 설정 따르기'],['light','라이트'],['dark','다크']]).replace('value="'+user.settings.theme+'"','value="'+user.settings.theme+'" selected')}
+      ${select('channelTheme','채널 화면',[['light','항상 흰 배경'],['inherit','화면 모드 따르기']]).replace('value="'+(user.settings.channelTheme??'light')+'"','value="'+(user.settings.channelTheme??'light')+'" selected')}
       ${select('font','글자 크기',[['small','작게'],['normal','기본'],['large','크게'],['largest','아주 크게']]).replace('value="'+user.settings.font+'"','value="'+user.settings.font+'" selected')}
       <p class="panel padded">미리보기 · 이번 주 합주는 오후 8시입니다.</p><button class="primary">설정 저장</button></form>`;
     return `${heading(user.status==='pending'?'가입 승인 대기':'내 정보',user.name+' · '+(states[user.status]??''))}<div class="stack">${user.status==='pending'?'<p class="panel padded">가입 신청을 받았습니다. 운영진이 승인하면 메인 채널과 배정된 팀 채널을 이용할 수 있습니다.</p>':''}
@@ -269,7 +263,6 @@ import { adminView,memberTools,states } from './admin.js';
       memberContent(user,home?'home':'channel',channelView(channel,tab,feed,manager,home),channel.id);
       if(tab==='feed') {
         void attachPager({path:'/feed/'+feed,make:p=>feedPost(p,{manager}),results:'feed-results',kind:'feed',token});
-        if(home&&matchMedia('(min-width: 69rem)').matches) void showUpcoming(token).catch(()=>{});
       } else if(tab==='gallery'){
         byId('channel-content').innerHTML='<div id="gallery" class="gallery"></div><div id="next" class="page-sentinel"></div>';
         void attachPager({path:'/channels/'+channel.id+'/gallery',make:item=>media(item),results:'gallery',kind:'gallery',token});
@@ -394,8 +387,9 @@ import { adminView,memberTools,states } from './admin.js';
     else if(mode==='post'){
       const file=b.file?.size?b.file:null;
       if(file?.size>12*1024*1024) throw new Error('첨부는 최대 12MB입니다.');
+      if(!file&&!String(b.text??'').trim()) throw new Error('내용을 입력하거나 첨부 파일을 선택해 주세요.');
       const content={text:b.text,file:file?{mime:file.type,name:file.name,data:await readData(file)}:null};
-      await send('/feed/'+value,content);await refresh();window.scrollTo({top:0});notify('게시했습니다.');
+      await send('/feed/'+value,content);byId('post-dialog')?.close();await refresh();window.scrollTo({top:0});notify('게시했습니다.');
     }
     else if(mode==='reply') await update('/posts/'+value+'/reply',b,'댓글을 등록했습니다.');
     else if(mode==='vote') await update('/polls/'+value+'/vote',b);
@@ -442,6 +436,13 @@ import { adminView,memberTools,states } from './admin.js';
   }
   async function action(action,value){
     const [id,second,third]=(value??'').split(',');
+    if(action==='thread') {
+      const region=byId('thread-'+id);
+      region.hidden=!region.hidden;
+      byId('post-'+id).querySelector('[data-action="thread"]').setAttribute('aria-expanded',String(!region.hidden));
+    }
+    if(action==='compose') byId('post-dialog')?.showModal();
+    if(action==='close-composer') byId('post-dialog')?.close();
     if(action==='logout'){
       await send('/logout',{});await syncSession();location.hash='#/';await refresh();
     }
@@ -486,12 +487,20 @@ import { adminView,memberTools,states } from './admin.js';
     event.preventDefault();
     const control=event.submitter;
     if(control) control.disabled=true;
-    void submit(target).catch(failView).finally(()=>{if(control)control.disabled=false;});
+    void submit(target).catch(error=>{
+      const inline=target.querySelector('.compose-error');
+      if(inline) inline.textContent=error.message;
+      else failView(error);
+    }).finally(()=>{if(control)control.disabled=false;});
   });
   root.addEventListener('click',(event)=>{
     const clicked=event.target.closest('[data-action]');
     if(!clicked)return;
     event.preventDefault();
+    if(['compose','close-composer','thread'].includes(clicked.dataset.action)) {
+      void action(clicked.dataset.action,clicked.dataset.value).catch(failView);
+      return;
+    }
     if(clicked.dataset.action==='pinned'){
       const target=byId(clicked.getAttribute('href').slice(1));
       if(target) target.scrollIntoView({behavior:'smooth'});else notify('공지 원문은 이전 글을 더 불러오면 볼 수 있습니다.');

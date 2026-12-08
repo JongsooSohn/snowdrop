@@ -186,7 +186,8 @@ export function createApi(db, config) {
     return {okay:true};
   });
   post('/preferences','signed',({body,user}) => {
-    const settings = {theme:choice(body.theme,['system','dark','light']),font:choice(body.font,['small','normal','large','largest'])};
+    const channelTheme=body.channelTheme??JSON.parse(user.settings).channelTheme??'light';
+    const settings = {channelTheme:choice(channelTheme,['light','inherit']),theme:choice(body.theme,['system','dark','light']),font:choice(body.font,['small','normal','large','largest'])};
     db.run('UPDATE people SET settings=? WHERE id=?',JSON.stringify(settings),user.id);
     return settings;
   });

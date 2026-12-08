@@ -104,7 +104,7 @@ try {
   await dialog.getByRole('button',{name:'게시하기'}).click();
   await dialog.getByText('내용을 입력하거나 첨부 파일을 선택해 주세요.').waitFor();
   await dialog.getByLabel('게시글').fill('다음 주 선곡 의견을 받습니다.');
-  assert.equal(await dialog.getByRole('alert').textContent(),'');
+  assert.equal(await dialog.getByRole('alert').isVisible(),false);
   await mobile.screenshot({path:shots+'/compose-mobile.png',animations:'disabled'});
   await dialog.getByRole('button',{name:'게시하기'}).click();
   await mobile.getByText('다음 주 선곡 의견을 받습니다.',{exact:true}).waitFor();

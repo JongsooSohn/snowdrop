@@ -10,7 +10,7 @@ const PARTS = ['일렉기타','통기타','베이스','보컬','건반','드럼'
 const DAYS = ['월','화','수','목','금','토','일'];
 const GENRES = ['락','메탈','트로트','인디밴드','7080','K-POP','기타'];
 const attachmentLimit = 12 * 1024 * 1024;
-const mediaTypes = ['image/jpeg','image/png','image/webp','video/mp4','video/webm'];
+const mediaTypes = ['image/jpeg','image/png','image/webp','image/gif','application/octet-stream','video/mp4','video/webm'];
 const changedId = (result) => Number(result.lastInsertRowid);
 const seoulDate = () => new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(new Date());
 
@@ -41,10 +41,12 @@ function fileFrom(body) {
     'image/jpeg':hex.startsWith('ffd8ff'),
     'image/png':hex.startsWith('89504e470d0a1a0a'),
     'image/webp':hex.startsWith('52494646') && hex.slice(16,24)==='57454250',
+    'image/gif':['GIF87a','GIF89a'].includes(bytes.subarray(0,6).toString('ascii')),
+    'application/octet-stream':bytes.length>0,
     'video/mp4':hex.slice(8,16)==='66747970',
     'video/webm':hex.startsWith('1a45dfa3'),
   };
-  if (!magic[mime] || bytes.length > attachmentLimit) fail(400,'JPEG, PNG, WebP, MP4 또는 WebM 파일(최대 12MB)을 선택해 주세요.');
+  if (!magic[mime] || bytes.length > attachmentLimit) fail(400,'첨부 형식과 파일 크기(최대 12MB)를 확인해 주세요.');
   return {mime,name:text(body.name,180),bytes};
 }
 function listChannels(db, user) {
@@ -74,6 +76,11 @@ function insertEvent(db,e,generated=0) {
 function serveMedia(response,request,metadata,bytes) {
   const range = /^bytes=(\d*)-(\d*)$/.exec(request.headers.range ?? '');
   const headers = {'Content-Type':metadata.mime,'Accept-Ranges':'bytes','Cache-Control':'private, no-cache'};
+  if(metadata.mime==='application/octet-stream'){
+    const filename=encodeURIComponent(metadata.name.toWellFormed()).replace(/['()*]/g,c=>'%'+c.charCodeAt(0).toString(16));
+    headers['Content-Disposition']="attachment; filename*=UTF-8''"+filename;
+    headers['X-Content-Type-Options']='nosniff';
+  }
   if (!range) {
     response.writeHead(200,{...headers,'Content-Length':bytes.length});
     response.end(bytes);
@@ -309,7 +316,7 @@ export function createApi(db, config) {
     const channel = idOf(args[0]);
     const scope = channelAccess(db,user,channel);
     const items = db.all(`SELECT m.id,m.mime,m.name,m.post FROM media m JOIN posts p ON p.id=m.post
-      JOIN feeds f ON f.id=p.feed WHERE f.channel=? AND p.id>? AND m.id<? ORDER BY m.id DESC LIMIT 25`,
+      JOIN feeds f ON f.id=p.feed WHERE f.channel=? AND p.id>? AND m.id<? AND (m.mime LIKE 'image/%' OR m.mime LIKE 'video/%') ORDER BY m.id DESC LIMIT 25`,
       channel,scope.after_post,query.has('before')?idOf(query.get('before')):Number.MAX_SAFE_INTEGER);
     const next = items.length===25?items[23].id:null;
     if(next) items.pop();
@@ -317,7 +324,7 @@ export function createApi(db, config) {
   });
   get('/media'+id,'signed',({args,query,user,request,response}) => {
     const media = idOf(args[0]);
-    const metadata=db.one('SELECT id,post,mime FROM media WHERE id=?',media);
+    const metadata=db.one('SELECT id,post,mime,name FROM media WHERE id=?',media);
     if(!metadata) fail(404,'첨부 파일이 없습니다.');
     if(query.has('archive')) {
       if(!db.one('SELECT a.id FROM archives a JOIN archive_media am ON am.archive=a.id WHERE a.person=? AND a.id=? AND am.media=?',

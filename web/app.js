@@ -248,7 +248,7 @@ import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js'
     if(!active())return;
     newest=initial.items[0]?.id??0;
     before=initial.next;older.hidden=!before;
-    log.innerHTML=initial.items.length?initial.items.reverse().map(chatMessage).join(''):empty('아직 대화가 없습니다.');
+    log.innerHTML=initial.items.length?initial.items.reverse().map(p=>chatMessage(p)).join(''):empty('아직 대화가 없습니다.');
     scroll.scrollTop=scroll.scrollHeight;
     older.onclick=async()=>{
       if(!before)return;
@@ -257,7 +257,7 @@ import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js'
         const data=await page(path+'?before='+before);
         if(!active())return;
         const height=scroll.scrollHeight;
-        log.insertAdjacentHTML('afterbegin',data.items.reverse().map(chatMessage).join(''));
+        log.insertAdjacentHTML('afterbegin',data.items.reverse().map(p=>chatMessage(p)).join(''));
         before=data.next;older.hidden=!before;
         scroll.scrollTop+=scroll.scrollHeight-height;
       }catch(error){failView(error);}finally{older.disabled=false;}
@@ -270,7 +270,7 @@ import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js'
         const nearBottom=scroll.scrollHeight-scroll.clientHeight-scroll.scrollTop<80;
         if(!newest)log.replaceChildren();
         newest=data.items.at(-1).id;
-        log.insertAdjacentHTML('beforeend',data.items.map(chatMessage).join(''));
+        log.insertAdjacentHTML('beforeend',data.items.map(p=>chatMessage(p)).join(''));
         if(nearBottom)scroll.scrollTop=scroll.scrollHeight;
       }while(data.next);
     }
@@ -433,7 +433,8 @@ import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js'
       if(file && token===renderVersion && element.isConnected) {
         const url=URL.createObjectURL(file);
         archiveUrls.add(url);
-        element.src=url;
+        if(element.matches('a[download]'))element.href=url;
+        else element.src=url;
       }
     }
     if('IntersectionObserver' in window) {
@@ -491,7 +492,7 @@ import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js'
       const content={text:b.text,files:await Promise.all(files.map(async file=>({mime:file.type,name:file.name,data:await readData(file)})))};
       await send('/chat/'+value,{...content,shared:checked('shared')});
       if(!form.isConnected)return;
-      form.reset();clearAttachments();form.querySelector('.upload-preview').replaceChildren();
+      form.reset();clearAttachments();setChatTools(form,false);form.querySelector('.upload-preview').replaceChildren();
       if(updateChat)await updateChat(true);else await refresh();
       const pane=root.querySelector('.chat-scroll');
       if(pane)pane.scrollTop=pane.scrollHeight;
@@ -657,13 +658,48 @@ import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js'
       if(control)control.disabled=false;
     });
   });
+  function setChatTools(form,open){
+    form.querySelector('#chat-tools').hidden=!open;
+    form.querySelector('[data-action="chat-tools"]').setAttribute('aria-expanded',String(open));
+    form.querySelector('#emoji-picker').hidden=true;
+    form.querySelector('[data-value="emoji"]').setAttribute('aria-expanded','false');
+  }
   root.addEventListener('click',(event)=>{
+    const download=event.target.closest('.chat-file[download]');
+    if(download&&window.SnowdropAndroid?.saveAttachment){
+      event.preventDefault();
+      void (async()=>{
+        const response=await fetch(download.href,{credentials:'same-origin'});
+        if(!response.ok)throw new Error('첨부 파일을 불러올 수 없습니다.');
+        window.SnowdropAndroid.saveAttachment(download.download,await readData(await response.blob()));
+      })().catch(failView);
+      return;
+    }
     const menu=root.querySelector('.site-menu[open]');
     if(menu&&(!menu.contains(event.target)||event.target.closest('nav a'))) menu.open=false;
     const clicked=event.target.closest('[data-action]');
     if(!clicked)return;
     event.preventDefault();
     const kind=clicked.dataset.action;
+    if(kind==='chat-tools'){
+      setChatTools(clicked.form,clicked.getAttribute('aria-expanded')==='false');return;
+    }
+    if(kind==='chat-pick'){
+      const form=clicked.form, value=clicked.dataset.value;
+      if(value==='emoji'){
+        const picker=form.querySelector('#emoji-picker');
+        picker.hidden=!picker.hidden;clicked.setAttribute('aria-expanded',String(!picker.hidden));
+      }else form.querySelector('[data-picker="'+value+'"]').click();
+      return;
+    }
+    if(kind==='insert-emoji'){
+      const input=clicked.form.elements.text,emoji=clicked.dataset.value;
+      if(input.value.length-input.selectionEnd+input.selectionStart+emoji.length<=input.maxLength){
+        input.setRangeText(emoji,input.selectionStart,input.selectionEnd,'end');
+        input.dispatchEvent(new Event('input',{bubbles:true}));
+      }
+      setChatTools(clicked.form,false);input.focus();return;
+    }
     if(kind==='photo-open'){openPhoto(clicked);return;}
     if(kind==='remove-file'){removeFile(clicked);return;}
     if(kind==='text-more'){
@@ -710,7 +746,12 @@ import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js'
       document.documentElement.dataset.theme=target.form.elements.theme.value;
       document.documentElement.dataset.size=target.form.elements.font.value;
     }
-    if(target.type==='file' && target.name==='file')addFiles(target);
+    if(target.type==='file'&&target.name==='file'){
+      addFiles(target);
+      if(!target.form.querySelector('.compose-error').textContent){
+        setChatTools(target.form,false);target.form.elements.text.focus({preventScroll:true});
+      }
+    }
   });
   document.querySelector('.skip').addEventListener('click',event=>{
     event.preventDefault();

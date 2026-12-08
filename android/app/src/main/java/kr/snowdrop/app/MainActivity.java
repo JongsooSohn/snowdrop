@@ -33,6 +33,8 @@ public final class MainActivity extends Activity {
     private LinearLayout problem;
     private ValueCallback<Uri[]> files;
     private String backup;
+    private static final int SAVE_ATTACHMENT = 603;
+    private byte[] attachment;
 
     @Override public void onCreate(Bundle savedState) {
         super.onCreate(savedState);
@@ -126,6 +128,22 @@ public final class MainActivity extends Activity {
     private void toast(String text) { Toast.makeText(this,text,Toast.LENGTH_SHORT).show(); }
 
     private final class BackupAccess {
+        @JavascriptInterface public void saveAttachment(String filename, String encoded) {
+            if (encoded == null || encoded.length() > 16 * 1024 * 1024 || filename == null || filename.length() > 180) return;
+            final byte[] bytes;
+            try { bytes = android.util.Base64.decode(encoded, android.util.Base64.DEFAULT); }
+            catch (IllegalArgumentException invalid) { return; }
+            runOnUiThread(() -> {
+                if (web.getUrl() == null || !sameOrigin(Uri.parse(web.getUrl())) || attachment != null) return;
+                attachment = bytes;
+                Intent save = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                save.addCategory(Intent.CATEGORY_OPENABLE);
+                save.setType("application/octet-stream");
+                save.putExtra(Intent.EXTRA_TITLE, filename.replace('/', '_').replace((char) 92, '_'));
+                try { startActivityForResult(save, SAVE_ATTACHMENT); }
+                catch (ActivityNotFoundException unavailable) { attachment = null; toast("파일을 저장할 수 없습니다."); }
+            });
+        }
         @JavascriptInterface public void saveBackup(String filename, String value) {
             runOnUiThread(() -> {
                 String address=web.getUrl();
@@ -154,6 +172,18 @@ public final class MainActivity extends Activity {
                 files.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result,data));
             }
             files=null;
+        } else if (request == SAVE_ATTACHMENT) {
+            byte[] bytes = attachment;
+            attachment = null;
+            Uri target = data == null ? null : data.getData();
+            if (result != RESULT_OK || target == null || bytes == null) return;
+            new Thread(() -> {
+                try (OutputStream output = getContentResolver().openOutputStream(target, "wt")) {
+                    if (output == null) throw new java.io.IOException("No output stream");
+                    output.write(bytes);
+                    runOnUiThread(() -> toast("파일을 저장했습니다."));
+                } catch (Exception error) { runOnUiThread(() -> toast("파일을 저장하지 못했습니다.")); }
+            }, "save-chat-attachment").start();
         } else if (request==SAVE_BACKUP) {
             String content=backup;
             backup=null;

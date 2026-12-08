@@ -12,19 +12,25 @@ export const selectedFiles=()=>attachments.map(item=>item.file);
 
 function paintAttachments(form){
   form.querySelector('.upload-preview').innerHTML=attachments.map(({file,url},i)=>
-    `<li>${url?`<img src="${url}" alt="">`:'<span>동영상</span>'}<button type="button" data-action="remove-file" data-value="${i}" aria-label="${esc(file.name)} 제외">×</button><small>${esc(file.name)}</small></li>`).join('');
+    `<li>${url?`<img src="${url}" alt="">`:`<span>${file.type.startsWith('video/')?'동영상':'파일'}</span>`}<button type="button" data-action="remove-file" data-value="${i}" aria-label="${esc(file.name)} 제외">×</button><small>${esc(file.name)}</small></li>`).join('');
 }
 export function addFiles(input){
-  const incoming=Array.from(input.files);
+  const picker=input.dataset.picker;
+  const visualTypes={'jpg':'image/jpeg','jpeg':'image/jpeg','png':'image/png','webp':'image/webp','gif':'image/gif','mp4':'video/mp4','webm':'video/webm'};
+  const incoming=Array.from(input.files,file=>{
+    const type=file.type||visualTypes[file.name.split('.').pop().toLowerCase()];
+    const mime=Object.values(visualTypes).includes(type)?type:'application/octet-stream';
+    return file.type===mime?file:new File([file],file.name,{type:mime});
+  });
   input.value='';
   const all=selectedFiles().concat(incoming);
   const error=input.form.querySelector('.compose-error');
   if(all.length>10 || all.reduce((sum,f)=>sum+f.size,0)>maxBytes){
     error.textContent='첨부는 최대 10개, 합계 12MB까지 선택할 수 있습니다.';return;
   }
-  if(incoming.some(f=>!f.size||!['image/jpeg','image/png','image/webp','video/mp4','video/webm'].includes(f.type))){
-    error.textContent='JPEG, PNG, WebP, MP4 또는 WebM 파일을 선택해 주세요.';return;
-  }
+  if(incoming.some(f=>!f.size)){error.textContent='빈 파일은 첨부할 수 없습니다.';return;}
+  if(picker==='gif'&&incoming.some(f=>f.type!=='image/gif')){error.textContent='GIF 파일을 선택해 주세요.';return;}
+  if(picker==='visual'&&incoming.some(f=>f.type==='application/octet-stream')){error.textContent='이 형식은 파일 메뉴에서 첨부해 주세요.';return;}
   error.textContent='';
   attachments.push(...incoming.map(file=>({file,url:file.type.startsWith('image/')?URL.createObjectURL(file):null})));
   paintAttachments(input.form);

@@ -20,7 +20,7 @@ export function addMember(db, person, channel, role = 'member') {
 }
 
 const selectPosts = `
- SELECT p.id,p.feed,f.channel,c.name AS channel_name,f.name AS feed_name,ch.shared,pp.poll AS poll_id,p.body,p.pinned,p.created,u.name AS author,
+ SELECT p.id,p.feed,f.channel,c.name AS channel_name,f.name AS feed_name,ch.shared,pp.poll AS poll_id,p.body,p.pinned,p.created,p.author AS author_id,u.name AS author,
    s.id AS song_id,s.title AS song_title,s.artist AS song_artist,s.url AS song_url
  FROM posts p JOIN feeds f ON f.id=p.feed JOIN channels c ON c.id=f.channel
  LEFT JOIN chat_posts ch ON ch.post=p.id LEFT JOIN poll_posts pp ON pp.post=p.id
@@ -77,7 +77,7 @@ function enrich(db,rows,size,person,preview) {
       polls.set(row.id,{...row,options:JSON.parse(row.options),votes:votes.get(row.id)??[]});
     }
   }
-  const items=rows.map(p=>({...p,poll:polls.get(p.poll_id)??null,...(preview?{replyCount:totals.get(p.id)??0}:{}),replies:replies.get(p.id)??[],reactions:reactions.get(p.id)??[],media:media.get(p.id)??[]}));
+  const items=rows.map(({author_id,...p})=>({...p,mine:author_id===person,poll:polls.get(p.poll_id)??null,...(preview?{replyCount:totals.get(p.id)??0}:{}),replies:replies.get(p.id)??[],reactions:reactions.get(p.id)??[],media:media.get(p.id)??[]}));
   return {items,next};
 }
 

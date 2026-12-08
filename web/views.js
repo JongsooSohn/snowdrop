@@ -65,6 +65,7 @@
   function media(item,archive=0) {
     const src='/api/media/'+item.id+(archive?'?archive='+archive:'');
     const marker=archive?' data-archive-media="'+item.id+'"':'';
+    if(item.mime==='application/octet-stream')return `<a class="chat-file" href="${src}" download="${esc(item.name)}"${marker}><span aria-hidden="true">⇩</span>${esc(item.name)}</a>`;
     if(!item.mime.startsWith('image/')) return `<video class="post-media" src="${src}"${marker} controls playsinline preload="none" aria-label="${esc(item.name)}"></video>`;
     const image=`<img class="post-media" ${archive?'data-src':'src'}="${src}"${marker} alt="${esc(item.name)}" loading="lazy" decoding="async">`;
     return archive?image:`<button type="button" class="photo-open" data-action="photo-open" aria-label="${esc(item.name)} 크게 보기">${image}</button>`;
@@ -104,15 +105,34 @@
         <div id="pinned"></div><section id="feed-results" aria-label="게시글"></section><div id="next" class="page-sentinel"></div></section>`
       :tab==='chat'?`<section class="chat-pane"><header><h2>${c.kind==='main'?'전체 회원 채팅':esc(c.name)+' 채팅'}</h2>${switcher}</header>
         <div class="chat-scroll"><button hidden type="button" id="older-chat" class="secondary">이전 대화 보기</button><div id="chat-log" aria-label="채팅 메시지"></div></div>
-        <form class="chat-form" data-form="chat" data-value="${feed}"><label class="field">메시지<textarea name="text" rows="2" maxlength="3000" placeholder="메시지를 입력하세요"></textarea></label>
-        <label class="field">사진·동영상 첨부<input type="file" name="file" multiple aria-describedby="attachment-hint" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm"></label><small id="attachment-hint">최대 10개 · 합계 12MB</small>
-        <ul class="upload-preview" aria-label="첨부 미리보기"></ul><p class="compose-error" role="alert"></p>
-        <div class="chat-send"><label><input type="checkbox" name="shared"> 피드로 보내기</label><button class="primary" type="submit">전송</button></div></form>${newPollForm()}</section>`
+        <form class="chat-form" data-form="chat" data-value="${feed}">
+          <ul class="upload-preview" aria-label="첨부 미리보기"></ul><p class="compose-error" role="alert"></p>
+          <div class="chat-compose-row">
+            <button class="chat-plus" type="button" data-action="chat-tools" aria-label="첨부 메뉴" aria-expanded="false" aria-controls="chat-tools">＋</button>
+            <div class="chat-entry"><textarea name="text" aria-label="메시지" rows="1" maxlength="3000" placeholder="메시지 입력"></textarea>
+            <label class="feed-toggle" title="피드로 보내기"><input type="checkbox" name="shared" aria-label="피드로 보내기"><span aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 18V6m-6 6 6-6 6 6"/></svg></span></label></div>
+            <button class="primary chat-submit" type="submit">전송</button>
+          </div><small class="sharing-hint">↑ 이 메시지는 피드에도 올라갑니다</small>
+          <div id="chat-tools" class="chat-tools" hidden>
+            <div class="attach-choices">${[['visual','▧','사진·동영상'],['document','▤','파일'],['emoji','☺','이모티콘'],['gif','GIF','GIF']].map(([kind,icon,label])=>`<button type="button" data-action="chat-pick" data-value="${kind}"${kind==='emoji'?' aria-expanded="false" aria-controls="emoji-picker"':''}><span aria-hidden="true">${icon}</span>${label}</button>`).join('')}</div>
+            <small>최대 10개 · 합계 12MB</small>
+            <div id="emoji-picker" class="emoji-picker" hidden>${[['🎸','기타'],['🥁','드럼'],['🎤','마이크'],['🎵','음표'],['👏','박수'],['👍','좋아요'],['😊','미소'],['💚','초록 하트'],['🔥','불꽃'],['🎉','축하'],['🙌','환호'],['🤘','록']].map(([emoji,label])=>`<button type="button" data-action="insert-emoji" data-value="${emoji}" aria-label="${label}">${emoji}</button>`).join('')}</div>
+          </div>
+          <input hidden type="file" name="file" data-picker="visual" multiple accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm">
+          <input hidden type="file" name="file" data-picker="document" multiple>
+          <input hidden type="file" name="file" data-picker="gif" multiple accept="image/gif,.gif">
+        </form>${newPollForm()}</section>`
       :`${tab==='polls'?switcher:''}<section id="channel-content"></section>`}`;
   }
   function chatMessage(p,archive=0) {
-    return `<article class="chat-message"><header><strong>${esc(p.author)}</strong><time>${fmt(p.created)}</time>${p.shared?'<small>피드에 공유됨</small>':''}</header>${p.body?`<p>${esc(p.body)}</p>`:''}
-      ${p.poll?pollCard(p.poll,Boolean(archive)):''}${p.media.length?`<div class="post-album${p.media.length>1?' is-multiple':''}">${p.media.map(m=>media(m,archive)).join('')}</div>`:''}</article>`;
+    const name=esc(p.author), stamp=fmt(p.created);
+    return `<article class="chat-message ${p.mine?'outgoing':'incoming'}" aria-label="${p.mine?'내 메시지':name+'의 메시지'}">
+      ${p.mine?'':`<span class="chat-avatar" aria-hidden="true">${esc(p.author?.trim().slice(0,1))}</span>`}
+      <div class="chat-letter">${p.mine?'':`<strong class="chat-sender">${name}</strong>`}
+        <div class="chat-bubble">${p.media.length?`<div class="post-album${p.media.length>1?' is-multiple':''}">${p.media.map(m=>media(m,archive)).join('')}</div>`:''}
+        ${p.body?`<p>${esc(p.body)}</p>`:''}${p.poll?pollCard(p.poll,Boolean(archive)):''}</div>
+        <footer>${p.shared?'<small>↑ 피드에 공유됨</small>':''}<time title="${esc(stamp)}">${esc(stamp)}</time></footer>
+      </div></article>`;
   }
   function recoveryCodeForm(person='') {
     return `<details class="panel padded"><summary>${person?'복구 코드 발급':'비밀번호 복구 코드'}</summary>

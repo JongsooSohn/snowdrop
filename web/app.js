@@ -509,6 +509,10 @@ import { adminView,memberTools,states } from './admin.js';
     clicked.disabled=true;
     void action(clicked.dataset.action,clicked.dataset.value).catch(failView).finally(()=>clicked.disabled=false);
   });
+  root.addEventListener('input',event=>{
+    const form=event.target.closest('form[data-form="post"]');
+    if(form) form.querySelector('.compose-error').textContent='';
+  });
   root.addEventListener('change',(event)=>{
     const {target}=event;
     if(target.id==='mine'){cal.mine=target.checked;void refresh();}

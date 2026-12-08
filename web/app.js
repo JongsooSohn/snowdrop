@@ -1,7 +1,7 @@
 import {bindAlbumGestures,addFiles,removeFile,clearAttachments,selectedFiles,openPhoto,thread,olderReplies,refreshPost} from './feed-ui.js';
 import {mountSongFinder,queryFor,api as finderApi} from './song-finder.js';
 import { read,send,page,setCacheScope,archiveCache,archiveBlob,restoreBlob } from './cache.js';
-import { recoveryCodeForm,esc,heading,button,field,select,empty,hour,fmt,publicHome,publicForm,shell,media,feedPost,channelView,rangeNav,calendarGrid,pollView } from './views.js';
+import { chatMessage,recoveryCodeForm,esc,heading,button,field,select,empty,hour,fmt,publicHome,publicForm,shell,media,feedPost,channelView,rangeNav,calendarGrid,pollView } from './views.js';
 import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js';
 
   const root=document.querySelector('#app');
@@ -215,7 +215,7 @@ import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js'
   function archiveView(a) {
     return `${heading(a.name,'읽기 전용 · '+fmt(a.frozen)+'에 보관한 기록')}
       ${button('기록 백업 다운로드','archive-export',a.id)}
-      ${a.feeds.map(f=>`<section class="stack padded"><h2>${esc(f.name)}</h2>${f.items.map(p=>feedPost(p,{archive:a.id})).join('')||empty('이 피드에 보관할 글이 없습니다.')}</section>`).join('')}`;
+      ${a.feeds.map(f=>`<section class="stack padded"><h2>${esc(f.name)}</h2>${f.items.filter(p=>p.shared!==0).map(p=>feedPost(p,{archive:a.id})).join('')||empty('이 피드에 보관할 글이 없습니다.')}${f.items.some(p=>p.shared===0)?`<details><summary>채팅 기록</summary>${f.items.filter(p=>p.shared===0).map(p=>chatMessage(p,a.id)).join('')}</details>`:''}</section>`).join('')}`;
   }
   function loadView() {
     const parts=location.hash.replace(/^#\/?/,'').split('/');
@@ -239,7 +239,49 @@ import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js'
     if(['calendar','channels'].includes(name)) return {name};
     return {name:'home'};
   }
+  let chatTimer,updateChat;
+  async function openChat(feed,token){
+    const path='/chat/'+feed, log=byId('chat-log'), older=byId('older-chat'), scroll=log.parentElement;
+    let newest=0,before=null,inFlight=null;
+    const active=()=>token===renderVersion&&log.isConnected;
+    const initial=await page(path,{ttl:0});
+    if(!active())return;
+    newest=initial.items[0]?.id??0;
+    before=initial.next;older.hidden=!before;
+    log.innerHTML=initial.items.length?initial.items.reverse().map(chatMessage).join(''):empty('아직 대화가 없습니다.');
+    scroll.scrollTop=scroll.scrollHeight;
+    older.onclick=async()=>{
+      older.disabled=true;
+      try{
+        const data=await page(path+'?before='+before);
+        if(!active())return;
+        const height=scroll.scrollHeight;
+        log.insertAdjacentHTML('afterbegin',data.items.reverse().map(chatMessage).join(''));
+        before=data.next;older.hidden=!before;
+        scroll.scrollTop+=scroll.scrollHeight-height;
+      }catch(error){failView(error);}finally{older.disabled=false;}
+    };
+    async function append(){
+      let data;
+      do{
+        data=await read(path+'?after='+newest);
+        if(!active()||!data.items.length)return;
+        const nearBottom=scroll.scrollHeight-scroll.clientHeight-scroll.scrollTop<80;
+        if(!newest)log.replaceChildren();
+        newest=data.items.at(-1).id;
+        log.insertAdjacentHTML('beforeend',data.items.map(chatMessage).join(''));
+        if(nearBottom)scroll.scrollTop=scroll.scrollHeight;
+      }while(data.next);
+    }
+    updateChat=async(force=false)=>{
+      if(inFlight){await inFlight;if(!force||!active())return;}
+      if(!inFlight)inFlight=append().finally(()=>{inFlight=null;});
+      await inFlight;
+    };
+    chatTimer=setInterval(()=>{if(!document.hidden)void updateChat?.().catch(failView);},5000);
+  }
   async function render() {
+    clearInterval(chatTimer);updateChat=null;
     const token=++renderVersion;
     clearAttachments();
     unmountFinder?.();unmountFinder=null;
@@ -278,8 +320,9 @@ import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js'
       const manager=user.role==='admin'||channel.membership==='manager';
       memberContent(user,home?'home':'channel',channelView(channel,tab,feed,manager,home),channel.id);
       if(tab==='feed') {
-        void attachPager({path:'/feed/'+feed+'?preview=1',make:p=>feedPost(p,{manager}),results:'feed-results',kind:'feed',token});
-      } else if(tab==='gallery'){
+        void attachPager({path:channel.kind==='main'?'/timeline':'/feed/'+feed+'?preview=1',make:p=>feedPost(p,{manager:user.role==='admin'||channels.find(c=>c.id===p.channel)?.membership==='manager'}),results:'feed-results',kind:'feed',token});
+      } else if(tab==='chat') await openChat(feed,token);
+      else if(tab==='gallery'){
         byId('channel-content').innerHTML='<div id="gallery" class="gallery"></div><div id="next" class="page-sentinel"></div>';
         void attachPager({path:'/channels/'+channel.id+'/gallery',make:item=>media(item),results:'gallery',kind:'gallery',token});
       } else if(tab==='calendar') await renderCalendar('channel-content',channel.id,token);
@@ -441,11 +484,17 @@ import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js'
       location.hash=(channel.kind==='main'?'#/home':'#/channels/'+channel.id)+'/feed/'+b.feed;
       notify(channel.name+'에 곡을 제안했습니다.');
     }
-    else if(mode==='post'){
+    else if(mode==='chat'){
       const files=selectedFiles();
       if(!files.length&&!String(b.text??'').trim()) throw new Error('내용을 입력하거나 첨부 파일을 선택해 주세요.');
       const content={text:b.text,files:await Promise.all(files.map(async file=>({mime:file.type,name:file.name,data:await readData(file)})))};
-      await send('/feed/'+value,content);byId('post-dialog')?.close();await refresh();window.scrollTo({top:0});notify('게시했습니다.');
+      await send('/chat/'+value,{...content,shared:checked('shared')});
+      if(!form.isConnected)return;
+      form.reset();clearAttachments();form.querySelector('.upload-preview').replaceChildren();
+      if(updateChat)await updateChat(true);else await refresh();
+      const pane=root.querySelector('.chat-scroll');
+      if(pane)pane.scrollTop=pane.scrollHeight;
+      notify(content.files.length?'첨부 파일과 메시지를 전송했습니다.':'전송했습니다.');
     }
     else if(mode==='reply'){
       const post=form.closest('article');
@@ -456,7 +505,7 @@ import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js'
       notify('댓글을 등록했습니다.');
     }
     else if(mode==='vote') await update('/polls/'+value+'/vote',b);
-    else if(mode==='poll') await update('/channels/'+view.id+'/polls',{...b,options:b.options.split(/\r?\n/).map(s=>s.trim()).filter(Boolean)});
+    else if(mode==='poll') await update('/channels/'+view.id+'/polls',{...b,feed:view.feed,options:b.options.split(/\r?\n/).map(s=>s.trim()).filter(Boolean)});
     else if(mode==='preferences') {
       account.user.settings=await send('/preferences',b);settingsOf(account.user);form.querySelector('output').textContent='화면 설정을 저장했습니다.';
     }
@@ -514,8 +563,6 @@ import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js'
   async function action(action,value){
     const [id,second,third]=(value??'').split(',');
     if(action==='close-share')byId('share-dialog').close();
-    if(action==='compose') byId('post-dialog')?.showModal();
-    if(action==='close-composer') byId('post-dialog')?.close();
     if(action==='logout'){
       await send('/logout',{});await syncSession();location.hash='#/';await refresh();
     }
@@ -590,6 +637,8 @@ import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js'
     }).finally(()=>{if(control)control.disabled=false;});
   });
   root.addEventListener('click',(event)=>{
+    const menu=root.querySelector('.site-menu[open]');
+    if(menu&&(!menu.contains(event.target)||event.target.closest('nav a'))) menu.open=false;
     const clicked=event.target.closest('[data-action]');
     if(!clicked)return;
     event.preventDefault();
@@ -606,10 +655,6 @@ import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js'
       const task=kind==='thread'?thread(post,post.querySelector('.post-thread').hidden):olderReplies(clicked);
       void task.catch(failView).finally(()=>clicked.disabled=false);return;
     }
-    if(['compose','close-composer'].includes(clicked.dataset.action)) {
-      void action(clicked.dataset.action,clicked.dataset.value).catch(failView);
-      return;
-    }
     if(clicked.dataset.action==='pinned'){
       const target=byId(clicked.getAttribute('href').slice(1));
       if(target) target.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
@@ -619,8 +664,12 @@ import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js'
     clicked.disabled=true;
     void action(clicked.dataset.action,clicked.dataset.value).catch(failView).finally(()=>clicked.disabled=false);
   });
+  document.addEventListener('keydown',event=>{
+    const menu=root.querySelector('.site-menu[open]');
+    if(menu&&event.key==='Escape'){menu.open=false;menu.querySelector('summary').focus();}
+  });
   root.addEventListener('input',event=>{
-    const form=event.target.closest('form[data-form="post"]');
+    const form=event.target.closest('form[data-form="chat"]');
     if(form) form.querySelector('.compose-error').textContent='';
   });
   root.addEventListener('change',(event)=>{
@@ -635,7 +684,7 @@ import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js'
     }
     if(target.closest('[data-form="autofill"]')){schedulePreview=null;byId('schedule-preview').textContent='';}
     if(target.id==='mine'){cal.mine=target.checked;void refresh();}
-    if(target.id==='feed-switch')location.hash=(view.name==='home'?'#/home':'#/channels/'+view.id)+'/feed/'+target.value;
+    if(target.id==='feed-switch')location.hash=(view.name==='home'?'#/home':'#/channels/'+view.id)+'/'+(view.tab||'feed')+'/'+target.value;
     if(target.closest('[data-form="preferences"]')){
       document.documentElement.dataset.theme=target.form.elements.theme.value;
       document.documentElement.dataset.size=target.form.elements.font.value;

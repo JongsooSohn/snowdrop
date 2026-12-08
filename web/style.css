@@ -683,3 +683,39 @@ button:not([disabled]):active,a.primary:active{transform:scale(.96)}
 .post-album.is-multiple .photo-open img {-webkit-user-drag:none}
 .post-album.is-multiple.is-dragging {scroll-snap-type:none;scroll-behavior:auto}
 .post-album.is-multiple.is-dragging,.post-album.is-multiple.is-dragging .photo-open {cursor:grabbing}
+
+/* The member header is the same navigation surface at every viewport size. */
+.mast.member-mast {border:0;box-shadow:none;justify-content:flex-start;gap:.8rem;z-index:5}
+.member-layout.wrap {display:block}
+.member-content {padding-bottom:2rem}
+.member-mast .site-menu {position:relative;margin:0;min-width:0}
+.site-menu summary {display:flex;align-items:center;gap:.5rem;padding:.55rem .85rem;min-height:2.75rem;border-radius:.8rem;background:var(--soft);color:var(--ink);cursor:pointer;font-weight:650;list-style:none;overflow-wrap:anywhere}
+.site-menu summary::-webkit-details-marker {display:none}
+.site-menu[open] summary span {transform:rotate(180deg)}
+.member-mast .site-menu:not([open]) nav {display:none}
+.member-mast .site-menu nav {position:absolute;top:calc(100% + .4rem);left:0;width:max-content;max-width:min(19rem,55vw);max-height:60vh;overflow:auto;display:grid;gap:.125rem;background:var(--panel);border-radius:.85rem;box-shadow:0 .4rem 1.8rem #15221e30;padding:.4rem}
+.site-menu nav a {display:block;padding:.65rem .85rem;border-radius:.55rem;overflow-wrap:anywhere;color:var(--ink)}
+.site-menu nav a:is(:hover,[aria-current]) {background:var(--soft)}
+.accessible-title {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;margin:0;padding:0}
+.channel-page .member-content {padding-top:.5rem}
+.channel-page .stream-tabs {border:0;gap:clamp(.1rem,1vw,.6rem);padding:0;margin:.4rem 0;align-items:center}
+.channel-page .stream-tabs a,.channel-page .stream-tabs a[aria-current=page] {padding:.4rem clamp(.35rem,1.5vw,.8rem);border:0;border-radius:.7rem}
+.channel-page .stream-tabs a[aria-current=page] {background:var(--soft);color:var(--ink)}
+.channel-page .stream-tabs .manage-gear {margin-inline-start:auto;min-width:2.75rem}
+.post-source {margin-inline-start:.5rem;font-weight:500;color:var(--muted)}
+.chat-pane {margin-block:1.25rem}
+.chat-pane>header,.chat-message header,.chat-send {display:flex;align-items:center;gap:.65rem}
+.chat-pane>header,.chat-send {justify-content:space-between}
+.chat-pane h2 {font-size:1.1rem;margin:0}
+.chat-scroll {margin:.75rem 0;max-height:49dvh;min-height:6rem;overflow-y:auto;overscroll-behavior-y:contain;overflow-anchor:none}
+.chat-message {background:var(--soft);padding:.7rem .85rem;border-radius:.8rem;margin:.45rem 0;overflow-wrap:anywhere}
+.chat-message p {white-space:pre-wrap;margin:.4rem 0 0}
+.chat-message :is(time,small),.chat-form>small {font-size:.78rem;color:var(--muted)}
+.chat-form {display:grid;gap:.5rem}
+.chat-form .compose-error:empty {display:none}
+.chat-send label {display:inline-flex;align-items:center;gap:.4rem;min-height:2.75rem}
+.chat-send input {width:1.1rem;height:1.1rem}
+@media(max-width:48rem){
+  .member-mast .site-menu {margin-inline-start:auto}
+  .member-mast .site-menu nav {left:auto;right:0}
+}

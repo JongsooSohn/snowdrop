@@ -65,6 +65,10 @@ try {
   await desktop.close();
 
   const mobile=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,colorScheme:'light'});
+  async function navigate(label){
+    await mobile.locator('.site-menu summary').click();
+    await mobile.locator('.site-menu nav').getByRole('link',{name:label,exact:true}).click();
+  }
   const errors=[];
   mobile.on('pageerror',error=>errors.push(error.message));
   await mobile.goto(origin);
@@ -111,11 +115,13 @@ try {
   await topPost.locator('.comment-list').getByText('합주에서 만나요!',{exact:true}).waitFor();
   await topPost.getByRole('button',{name:'댓글 1',exact:true}).click();
   await topPost.locator('.comment-preview').getByText('합주에서 만나요!',{exact:false}).waitFor();
-  await mobile.getByRole('button',{name:'글쓰기',exact:true}).click();
-  const dialog=mobile.getByRole('dialog',{name:'글쓰기'});
-  await dialog.getByRole('button',{name:'게시하기'}).click();
+  assert.equal(await mobile.locator('.member-dock,.channel-title').count(),0);
+  await mobile.getByRole('link',{name:'채팅',exact:true}).click();
+  const dialog=mobile.locator('form[data-form="chat"]');
+  await dialog.getByRole('button',{name:'전송'}).click();
   await dialog.getByText('내용을 입력하거나 첨부 파일을 선택해 주세요.').waitFor();
-  await dialog.getByLabel('게시글').fill('다음 주 선곡 의견을 받습니다.');
+  await dialog.getByLabel('메시지').fill('다음 주 선곡 의견을 받습니다.');
+  await dialog.getByLabel('피드로 보내기').check();
   assert.equal(await dialog.getByRole('alert').isVisible(),false);
   const upload=dialog.locator('input[type=file]');
   const stagePhoto=await readFile('web/channel-cover.webp'),roomPhoto=await readFile('web/daylight.webp');
@@ -125,7 +131,9 @@ try {
   await upload.setInputFiles({name:'무대.webp',mimeType:'image/webp',buffer:stagePhoto});
   assert.equal(await dialog.locator('.upload-preview li').count(),3);
   await mobile.screenshot({path:shots+'/compose-mobile.png',animations:'disabled'});
-  await dialog.getByRole('button',{name:'게시하기'}).click();
+  await dialog.getByRole('button',{name:'전송'}).click();
+  await mobile.getByText('다음 주 선곡 의견을 받습니다.',{exact:true}).waitFor();
+  await mobile.getByRole('link',{name:'피드',exact:true}).click();
   await mobile.getByText('다음 주 선곡 의견을 받습니다.',{exact:true}).waitFor();
   const album=mobile.locator('#feed-results article').first();
   assert.equal(await album.locator('.post-album .photo-open').count(),3);
@@ -193,26 +201,27 @@ try {
   await mobile.getByText('합주 이야기 1',{exact:true}).waitFor();
   const mainFeed=session.channels.find(c=>c.kind==='main').feeds[0].id;
   await post('/feed/'+mainFeed,{text:'이번 주 합주 사진입니다. 모두 수고하셨어요!',file:{name:'합주 기록',mime:'image/webp',data:firstPhoto.toString('base64')}});
-  await mobile.getByRole('link',{name:'홈',exact:true}).last().click();
+  await navigate('홈');
   await mobile.getByRole('heading',{name:'메인 채널',exact:true}).waitFor();
   assert.equal(await mobile.locator('html').getAttribute('data-theme'),'dark');
   assert.equal(await mobile.locator('body').evaluate(element=>getComputedStyle(element).backgroundColor),'rgb(255, 255, 255)');
   await mobile.getByText('이번 주 합주 사진입니다. 모두 수고하셨어요!',{exact:true}).waitFor();
   await mobile.locator('img[alt="합주 기록"]').evaluate(img=>img.decode());
+  await mobile.getByText('다음 주 선곡 의견을 받습니다.',{exact:true}).waitFor();
   await mobile.screenshot({path:shots+'/home-light-mobile.png',animations:'disabled'});
   await mobile.locator('.channel-tabs').getByRole('link',{name:'갤러리',exact:true}).click();
   await mobile.waitForURL('**/#/home/gallery');
   await mobile.locator('.channel-tabs').getByRole('link',{name:'피드',exact:true}).click();
   await mobile.waitForURL('**/#/home/feed');
-  await mobile.getByRole('link',{name:'내 정보',exact:true}).last().click();
+  await navigate('내 정보');
   await mobile.getByText('환경설정',{exact:true}).click();
   await mobile.getByLabel('채널 화면').selectOption('inherit');
   await mobile.getByRole('button',{name:'설정 저장'}).click();
   await mobile.getByText('화면 설정을 저장했습니다.').waitFor();
-  await mobile.getByRole('link',{name:'홈',exact:true}).last().click();
+  await navigate('홈');
   await mobile.getByRole('heading',{name:'메인 채널'}).waitFor();
   assert.equal(await mobile.locator('body').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(22, 23, 29)');
-  await mobile.getByRole('link',{name:'내 정보',exact:true}).click();
+  await navigate('내 정보');
   await mobile.getByText('환경설정',{exact:true}).click();
   await mobile.getByRole('combobox',{name:/^화면 모드/}).selectOption('light');
   await mobile.getByLabel('글자 크기').selectOption('largest');
@@ -230,7 +239,7 @@ try {
     const items=query.get('q')==='검색 결과 없음'?[]:[song];
     return route.fulfill({json:{items,total:items.length,next:null}});
   });
-  await mobile.getByRole('link',{name:'선곡',exact:true}).last().click();
+  await navigate('선곡');
   await mobile.getByRole('heading',{name:'테스트 곡',exact:true}).waitFor();
   const query=mobile.getByRole('searchbox',{name:'곡 또는 아티스트'});
   await query.fill('검색 결과 없음');
@@ -260,6 +269,31 @@ try {
   await board.getByText('수동 일정').waitFor();
   const {id:partner}=await post('/admin/channels',{name:'도파민즈',kind:'team'});
   const {id:third}=await post('/admin/channels',{name:'모노그램',kind:'team'});
+  const memberGet=async path=>{
+    const response=await mobile.request.get(origin+'/api'+path);assert.ok(response.ok());return response.json();
+  };
+  const privateChat=await post('/chat/'+feed,{text:'팀 채팅 전용',file:{mime:'image/webp',name:'채팅 전용 사진',data:firstPhoto.toString('base64')}});
+  const gallery=await memberGet('/channels/'+team+'/gallery');
+  assert.ok(gallery.items.some(x=>x.post===privateChat.id));
+  assert.ok((await memberGet('/chat/'+feed)).items.some(x=>x.id===privateChat.id));
+  const partnerFeed=(await (await admin.get('/api/session')).json()).channels.find(c=>c.id===partner).feeds[0].id;
+  const outside=await post('/chat/'+partnerFeed,{text:'다른 팀 대화',shared:true});
+  const sharedMain=await post('/chat/'+mainFeed,{text:'전체 회원 대화',shared:true});
+  const poll=await post('/channels/'+team+'/polls',{feed,question:'합주 요일',options:['토','일']});
+  const timeline=await memberGet('/timeline');
+  assert.equal(timeline.items[0].poll.id,poll.id);
+  assert.ok(timeline.items.some(x=>x.id===sharedMain.id));
+  assert.ok(!timeline.items.some(x=>[outside.id,privateChat.id].includes(x.id)));
+  assert.ok(!(await memberGet('/feed/'+feed)).items.some(x=>x.id===privateChat.id));
+  assert.equal((await mobile.request.get(origin+'/api/chat/'+partnerFeed)).status(),403);
+  await mobile.goto(origin+'/#/home');
+  const ballot=mobile.locator('#post-'+poll.post);
+  await ballot.getByRole('radio',{name:/토/}).check();
+  await ballot.getByRole('button',{name:'투표 저장'}).click();
+  await ballot.getByText('1표',{exact:true}).waitFor();
+  await mobile.locator('.site-menu summary').click();
+  assert.equal(await mobile.locator('.site-menu nav').getByRole('link',{name:'어라운드'}).count(),1);
+  assert.equal(await mobile.locator('.site-menu nav').getByRole('link',{name:'도파민즈'}).count(),0);
   for(const [index,channel] of [team,partner,third].entries()){
     await post('/admin/template',{channel,weekday:2,start:1200,priority:index});
     if(index<2)await post('/admin/template',{channel,weekday:3,start:1200,priority:index});

@@ -1,7 +1,7 @@
 import { getCatalog, getCatalogOptions } from './catalog-source.mjs';
 import { randomBytes, createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { hashPassword, authenticate, emailAddress, session, createSession, clearSession } from './auth.mjs';
-import { addMember, channelAccess, feedPage, freezeChannel, visiblePost } from './community.mjs';
+import { addMember, channelAccess, feedPage, timelinePage, chatUpdates, freezeChannel, visiblePost } from './community.mjs';
 import { choice, day, fail, httpsUrl, integer, list, text } from './validation.mjs';
 import { planSchedule, rooms, slots } from './schedule.mjs';
 import { archivePayload, mediaBytes, saveMedia } from './attachments.mjs';
@@ -234,7 +234,23 @@ export function createApi(db, config) {
     return {...page, pinned:before===Number.MAX_SAFE_INTEGER?
       db.one('SELECT id,body FROM posts WHERE feed=? AND id>? AND pinned=1 ORDER BY id DESC LIMIT 1',feed.id,after_post)??null:null};
   });
-  post('/feed'+id,'active',({args,user,body}) => {
+  get('/timeline','active',({user,query,request,response})=>{
+    const before=query.has('before')?idOf(query.get('before')):Number.MAX_SAFE_INTEGER;
+    const feeds=db.all(`SELECT f.id,f.revision,m.after_post FROM feeds f JOIN channels c ON c.id=f.channel
+      LEFT JOIN memberships m ON m.channel=c.id AND m.person=? WHERE c.kind='main' OR (c.kind='team' AND m.person IS NOT NULL) ORDER BY f.id`,user.id);
+    const tag='"timeline-'+createHash('sha256').update(JSON.stringify([user.id,user.revision,before,feeds])).digest('hex')+'"';
+    response.setHeader('ETag',tag);
+    if(request.headers['if-none-match']===tag){response.writeHead(304).end();return;}
+    return timelinePage(db,user.id,before,20);
+  });
+  get('/chat'+id,'active',({args,user,query})=>{
+    const feed=db.one('SELECT id,channel FROM feeds WHERE id=?',idOf(args[0]));
+    if(!feed) fail(404,'피드를 찾을 수 없습니다.');
+    const {after_post}=channelAccess(db,user,feed.channel);
+    if(query.has('after')) return chatUpdates(db,feed.id,Math.max(after_post,integer(query.get('after'),0,Number.MAX_SAFE_INTEGER)),30,user.id);
+    return feedPage(db,feed.id,after_post,query.has('before')?idOf(query.get('before')):Number.MAX_SAFE_INTEGER,30,user.id,true,'chat');
+  });
+  function writePost({args,user,body},chat) {
     const feed = db.one('SELECT * FROM feeds WHERE id=?',idOf(args[0]));
     if(!feed) fail(404,'피드를 찾을 수 없습니다.');
     channelAccess(db,user,feed.channel);
@@ -251,11 +267,14 @@ export function createApi(db, config) {
     const content = text(body.text??'',3000,!files.length&&!song);
     return db.transaction(()=>{
       const postId = changedId(db.run('INSERT INTO posts(feed,author,body) VALUES(?,?,?)',feed.id,user.id,content));
+      if(chat) db.run('INSERT INTO chat_posts(post,shared) VALUES(?,?)',postId,body.shared===true?1:0);
       for(const file of files) saveMedia(db,postId,file,createHash('sha256').update(file.bytes).digest('hex'));
       if(song) db.run('INSERT INTO song_posts VALUES(?,?)',postId,song);
       return {id:postId};
     });
-  });
+  }
+  post('/feed'+id,'active',ctx=>writePost(ctx,false));
+  post('/chat'+id,'active',ctx=>writePost(ctx,true));
   get('/posts'+id,'active',({args,user,query})=>{
     const post=visiblePost(db,user,idOf(args[0]));
     return {...feedPage(db,post.feed,post.id-1,post.id+1,1,user.id,query.get('preview')==='1').items[0],feed:post.feed,channel:post.channel};
@@ -303,7 +322,7 @@ export function createApi(db, config) {
     if(query.has('archive')) {
       if(!db.one('SELECT a.id FROM archives a JOIN archive_media am ON am.archive=a.id WHERE a.person=? AND a.id=? AND am.media=?',
         user.id,idOf(query.get('archive')),media)) fail(404,'첨부 파일이 없습니다.');
-    } else visiblePost(db,user,metadata.post);
+    } else visiblePost(db,user,metadata.post,true);
     const tag = '"media-'+media+'"';
     response.setHeader('ETag',tag);
     if(!request.headers.range && request.headers['if-none-match']===tag) {response.writeHead(304).end();return;}
@@ -360,8 +379,15 @@ export function createApi(db, config) {
     const channel=idOf(args[0]);channelAccess(db,user,channel);
     const options=list(b.options,8,x=>text(x,80));
     if(options.length<2) fail(400,'서로 다른 선택지를 두 개 이상 입력해 주세요.');
-    return {id:changedId(db.run('INSERT INTO polls(channel,author,question,options,closes) VALUES(?,?,?,?,?)',
-      channel,user.id,text(b.question,160),JSON.stringify(options),b.closes?day(b.closes):null))};
+    const feed=b.feed?db.one('SELECT id FROM feeds WHERE channel=? AND id=?',channel,idOf(b.feed)):db.one('SELECT id FROM feeds WHERE channel=? ORDER BY id LIMIT 1',channel);
+    if(!feed) fail(400,'투표를 게시할 피드를 확인해 주세요.');
+    return db.transaction(()=>{
+      const question=text(b.question,160);
+      const poll=changedId(db.run('INSERT INTO polls(channel,author,question,options,closes) VALUES(?,?,?,?,?)',channel,user.id,question,JSON.stringify(options),b.closes?day(b.closes):null));
+      const post=changedId(db.run("INSERT INTO posts(feed,author,body) VALUES(?,?,'')",feed.id,user.id));
+      db.run('INSERT INTO poll_posts(post,poll) VALUES(?,?)',post,poll);
+      return {id:poll,post};
+    });
   });
   post('/polls'+id+'/vote','active',({args,user,body})=>{
     const p=db.one('SELECT * FROM polls WHERE id=?',idOf(args[0]));
@@ -369,7 +395,10 @@ export function createApi(db, config) {
     channelAccess(db,user,p.channel);
     if(p.closes && p.closes<seoulDate()) fail(409,'마감된 투표입니다.');
     const pick=integer(body.choice,0,JSON.parse(p.options).length-1);
-    db.run('INSERT INTO votes VALUES(?,?,?) ON CONFLICT(poll,person) DO UPDATE SET choice=excluded.choice',p.id,user.id,pick);
+    db.transaction(()=>{
+      db.run('INSERT INTO votes VALUES(?,?,?) ON CONFLICT(poll,person) DO UPDATE SET choice=excluded.choice',p.id,user.id,pick);
+      db.run('UPDATE feeds SET revision=revision+1 WHERE id=(SELECT p.feed FROM posts p JOIN poll_posts pp ON pp.post=p.id WHERE pp.poll=?)',p.id);
+    });
     return {okay:true};
   });
   get('/catalog/options','active',async()=>{

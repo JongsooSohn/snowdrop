@@ -172,3 +172,11 @@ CREATE TABLE IF NOT EXISTS recovery_codes (
   digest TEXT NOT NULL,
   expires INTEGER
 );
+
+CREATE TABLE IF NOT EXISTS chat_posts (
+  post INTEGER PRIMARY KEY REFERENCES posts(id), shared INTEGER NOT NULL CHECK(shared IN (0,1))
+);
+CREATE TABLE IF NOT EXISTS poll_posts (
+  post INTEGER PRIMARY KEY REFERENCES posts(id), poll INTEGER NOT NULL UNIQUE REFERENCES polls(id)
+);
+CREATE INDEX IF NOT EXISTS posts_chronological ON posts(created DESC,id DESC);

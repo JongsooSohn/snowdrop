@@ -124,6 +124,7 @@ try {
   await dialog.getByLabel('피드로 보내기').check();
   assert.equal(await dialog.getByRole('alert').isVisible(),false);
   assert.equal(await dialog.locator('.sharing-hint').isVisible(),true);
+  assert.equal(await dialog.locator('input[type=file]:visible').count(),0);
   const plus=dialog.getByRole('button',{name:'첨부 메뉴'});
   const pick=async(label,files)=>{
     await plus.click();

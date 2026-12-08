@@ -80,6 +80,11 @@ try {
   await ops('/login',{email,password});
   const main = (await ops('/session')).channels.find(channel=>channel.kind==='main');
   assert.ok(main);
+  const chatPath='/chat/'+main.feeds[0].id;
+  const chat=await ops(chatPath,{text:'메시지와 파일',files:[{name:'악보.txt',mime:'application/octet-stream',data:Buffer.from('setlist').toString('base64')}]});
+  const sent=(await ops(chatPath)).items.find(row=>row.id===chat.id);
+  assert.equal(sent.mine,true);
+  assert.equal((await ops('/media/'+sent.media[0].id,undefined,{bytes:true})).toString(),'setlist');
   const clip = Buffer.alloc(9*1024*1024,0x2d);
   clip.write('ftyp',4);
   await ops('/feed/'+main.feeds[0].id,{text:'Cloudflare 저장 확인',file:{name:'fixture.mp4',mime:'video/mp4',data:clip.toString('base64')}});

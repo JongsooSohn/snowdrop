@@ -726,7 +726,7 @@ button:not([disabled]):active,a.primary:active{transform:scale(.96)}
 .chat-file {display:flex;align-items:center;gap:.5rem;padding:.6rem;border-radius:.55rem;background:var(--soft);color:var(--ink);overflow-wrap:anywhere;text-decoration:underline}
 .chat-file span {font-weight:bold}
 .chat-form {background:var(--soft);padding:.5rem;border-radius:0 0 1rem 1rem;display:grid;gap:.35rem}
-.chat-form [hidden],.chat-form .compose-error:empty {display:none}
+.chat-form [hidden],.chat-form input[hidden],.chat-form .compose-error:empty {display:none}
 .chat-compose-row {display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:end;gap:.35rem}
 .chat-plus,.feed-toggle,.chat-submit {min-width:2.75rem;min-height:2.75rem}
 .chat-plus {display:grid;place-items:center;padding:0;background:transparent;border:0;border-radius:50%;font-size:1.65rem;color:var(--muted)}

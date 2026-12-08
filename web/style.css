@@ -556,8 +556,8 @@ button:not([disabled]):active,a.primary:active{transform:scale(.96)}
 .finder .finder-heading .nav-icon {display:none}
 .finder .finder-form {box-shadow:none;padding:.7rem;border-radius:.65rem}
 .finder-more summary {display:inline-flex;align-items:center;min-height:2.75rem}
-#share-dialog,#slot-dialog {width:min(30rem,calc(100% - 2rem));border:1px solid var(--line);border-radius:.9rem;background:var(--panel);color:var(--ink);padding:1.2rem;max-height:85dvh;overflow:auto}
-#share-dialog::backdrop,#slot-dialog::backdrop {background:rgb(20 30 20 / .36)}
+#share-dialog,#slot-dialog,#chat-poll-dialog {width:min(30rem,calc(100% - 2rem));border:1px solid var(--line);border-radius:.9rem;background:var(--panel);color:var(--ink);padding:1.2rem;max-height:85dvh;overflow:auto}
+#share-dialog::backdrop,#slot-dialog::backdrop,#chat-poll-dialog::backdrop {background:rgb(20 30 20 / .36)}
 #share-dialog h2,#slot-dialog h3 {margin-bottom:.5rem}
 #slot-dialog>button {margin-top:.65rem}
 .week-controls {display:flex;align-items:center;flex-wrap:wrap;gap:.45rem;margin-bottom:.75rem}
@@ -727,7 +727,7 @@ button:not([disabled]):active,a.primary:active{transform:scale(.96)}
 .chat-file span {font-weight:bold}
 .chat-form {background:var(--soft);padding:.5rem;border-radius:0 0 1rem 1rem;display:grid;gap:.35rem}
 .chat-form [hidden],.chat-form input[hidden],.chat-form .compose-error:empty {display:none}
-.chat-compose-row {display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:end;gap:.35rem}
+.chat-compose-row {position:relative;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:end;gap:.35rem}
 .chat-plus,.feed-toggle,.chat-submit {min-width:2.75rem;min-height:2.75rem}
 .chat-plus {display:grid;place-items:center;padding:0;background:transparent;border:0;border-radius:50%;font-size:1.65rem;color:var(--muted)}
 .chat-plus[aria-expanded=true] {background:var(--tint);color:var(--accent)}
@@ -743,8 +743,10 @@ button:not([disabled]):active,a.primary:active{transform:scale(.96)}
 .sharing-hint {display:none;margin-inline-start:3rem;color:var(--accent);font-weight:650}
 .chat-form:has(input[name=shared]:checked) .sharing-hint {display:block}
 .attach-choices,.emoji-picker {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.3rem}
-.chat-tools {padding:.65rem .25rem .2rem}
-.chat-tools>small {display:block;margin-top:.45rem;color:var(--muted)}
+.chat-tools {position:absolute;z-index:3;inset-inline:0;bottom:calc(100% + .3rem);overflow:hidden;border-radius:1rem;pointer-events:none}
+.chat-tool-sheet {pointer-events:auto;padding:.7rem;background:var(--soft);border:1px solid var(--line);border-radius:inherit;max-height:min(40dvh,19rem);overflow-y:auto;overscroll-behavior:contain;transform:translateY(0);opacity:1;transition:transform 285ms cubic-bezier(.16,1,.3,1),opacity 165ms ease-out}
+.chat-tools[inert] .chat-tool-sheet {pointer-events:none;transform:translateY(101%);opacity:0;transition:transform 165ms cubic-bezier(.55,.06,.8,.4),opacity 140ms ease-in}
+.chat-tool-sheet>small {display:block;margin-top:.45rem;color:var(--muted)}
 .attach-choices button,.emoji-picker button {border:0;background:var(--panel);color:var(--ink);border-radius:.75rem;min-height:2.75rem}
 .attach-choices button {display:grid;justify-items:center;gap:.25rem;padding:.6rem .1rem;font-size:.78rem}
 .attach-choices span {font-size:1rem;font-weight:700;color:var(--accent)}
@@ -756,4 +758,5 @@ button:not([disabled]):active,a.primary:active{transform:scale(.96)}
 }
 
 .chat-pane #older-chat[hidden] {display:none}
-.chat-pane>details {margin-top:.85rem}
+#chat-poll-dialog header {display:flex;align-items:center;justify-content:space-between;gap:1rem;margin-bottom:1rem}
+#chat-poll-dialog h2 {font-size:1.2rem;margin:0}

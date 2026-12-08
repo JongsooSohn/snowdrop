@@ -126,6 +126,30 @@ try {
   assert.equal(await dialog.locator('.sharing-hint').isVisible(),true);
   assert.equal(await dialog.locator('input[type=file]:visible').count(),0);
   const plus=dialog.getByRole('button',{name:'첨부 메뉴'});
+  const beforeTools=await plus.boundingBox();
+  await plus.click();
+  const tray=dialog.locator('#chat-tools');
+  await tray.getByRole('button',{name:'투표',exact:true}).waitFor();
+  const placement=await tray.evaluate(el=>{
+    const sheet=el.firstElementChild;
+    return {top:el.getBoundingClientRect().top,bottom:el.getBoundingClientRect().bottom,
+      easing:getComputedStyle(sheet).transitionTimingFunction};
+  });
+  assert.ok(placement.top<placement.bottom&&placement.bottom<=beforeTools.y+1);
+  assert.match(placement.easing,/cubic-bezier/);
+  assert.equal(await plus.getAttribute('aria-expanded'),'true');
+  assert.equal(await tray.getByRole('button',{name:'GIF',exact:true}).count(),0);
+  assert.ok(Math.abs((await plus.boundingBox()).y-beforeTools.y)<1);
+  await tray.getByRole('button',{name:'투표',exact:true}).click();
+  const chatPoll=mobile.getByRole('dialog',{name:'새 투표 만들기'});
+  await chatPoll.getByRole('button',{name:'닫기'}).click();
+  assert.equal(await dialog.getByLabel('메시지',{exact:true}).inputValue(),'다음 주 선곡 의견을 받습니다.');
+  await mobile.emulateMedia({reducedMotion:'reduce'});
+  await plus.click();
+  assert.equal(await tray.locator('.chat-tool-sheet').evaluate(el=>getComputedStyle(el).transitionDuration),'0s');
+  await mobile.keyboard.press('Escape');
+  assert.equal(await tray.evaluate(el=>el.inert),true);
+  await mobile.emulateMedia({reducedMotion:'no-preference'});
   const pick=async(label,files)=>{
     await plus.click();
     const chooser=mobile.waitForEvent('filechooser');
@@ -159,7 +183,7 @@ try {
   const fileBytes=Buffer.from('setlist');
   await pick('파일',{name:'합주.txt',mimeType:'text/plain',buffer:fileBytes});
   const gif=Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==','base64');
-  await pick('GIF',{name:'무대.gif',mimeType:'image/gif',buffer:gif});
+  await pick('사진·동영상',{name:'무대.gif',mimeType:'image/gif',buffer:gif});
   await dialog.getByRole('button',{name:'전송'}).click();
   const mixed=mobile.locator('#chat-log .outgoing').filter({hasText:'합주 자료🎸'});
   await mixed.getByRole('img',{name:'무대.gif'}).waitFor();
@@ -348,7 +372,8 @@ try {
   await post('/channels/'+partner+'/members',{person:person.id,action:'remove'});
   assert.ok(!(await memberGet('/timeline')).items.some(x=>x.id===joined.id));
   await mobile.goto(origin+'/#/home/chat');
-  await mobile.getByText('새 투표 만들기',{exact:true}).click();
+  await mobile.getByRole('button',{name:'첨부 메뉴'}).click();
+  await mobile.locator('#chat-tools').getByRole('button',{name:'투표',exact:true}).click();
   await mobile.getByLabel('질문',{exact:true}).fill('다음 전체 합주');
   await mobile.getByLabel('선택지 (줄마다 하나)').fill('토요일\n일요일');
   await mobile.getByRole('button',{name:'투표 열기'}).click();

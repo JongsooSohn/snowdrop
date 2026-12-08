@@ -29,7 +29,6 @@ export function addFiles(input){
     error.textContent='첨부는 최대 10개, 합계 12MB까지 선택할 수 있습니다.';return;
   }
   if(incoming.some(f=>!f.size)){error.textContent='빈 파일은 첨부할 수 없습니다.';return;}
-  if(picker==='gif'&&incoming.some(f=>f.type!=='image/gif')){error.textContent='GIF 파일을 선택해 주세요.';return;}
   if(picker==='visual'&&incoming.some(f=>f.type==='application/octet-stream')){error.textContent='이 형식은 파일 메뉴에서 첨부해 주세요.';return;}
   error.textContent='';
   attachments.push(...incoming.map(file=>({file,url:file.type.startsWith('image/')?URL.createObjectURL(file):null})));

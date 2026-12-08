@@ -514,7 +514,7 @@ import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js'
       else{
         await send(path,body);
         if(!form.isConnected)return;
-        form.reset();form.closest('details').open=false;
+        form.reset();form.closest('dialog').close();
         if(updateChat)await updateChat(true);else await refresh();
         notify('투표를 채팅과 피드에 게시했습니다.');
       }
@@ -659,7 +659,7 @@ import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js'
     });
   });
   function setChatTools(form,open){
-    form.querySelector('#chat-tools').hidden=!open;
+    form.querySelector('#chat-tools').inert=!open;
     form.querySelector('[data-action="chat-tools"]').setAttribute('aria-expanded',String(open));
     form.querySelector('#emoji-picker').hidden=true;
     form.querySelector('[data-value="emoji"]').setAttribute('aria-expanded','false');
@@ -684,8 +684,15 @@ import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js'
     if(kind==='chat-tools'){
       setChatTools(clicked.form,clicked.getAttribute('aria-expanded')==='false');return;
     }
+    if(kind==='close-chat-poll'){clicked.closest('dialog').close();return;}
     if(kind==='chat-pick'){
       const form=clicked.form, value=clicked.dataset.value;
+      if(value==='poll'){
+        const dialog=byId('chat-poll-dialog');
+        form.querySelector('.chat-plus').focus({preventScroll:true});
+        setChatTools(form,false);
+        dialog.showModal();dialog.querySelector('[name="question"]').focus();return;
+      }
       if(value==='emoji'){
         const picker=form.querySelector('#emoji-picker');
         picker.hidden=!picker.hidden;clicked.setAttribute('aria-expanded',String(!picker.hidden));
@@ -721,7 +728,16 @@ import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js'
     clicked.disabled=true;
     void action(clicked.dataset.action,clicked.dataset.value).catch(failView).finally(()=>clicked.disabled=false);
   });
+  document.addEventListener('pointerdown',event=>{
+    const tray=byId('chat-tools');
+    if(tray&&!tray.inert&&!event.target.closest('#chat-tools,.chat-plus'))setChatTools(tray.closest('form'),false);
+  });
   document.addEventListener('keydown',event=>{
+    const tray=byId('chat-tools');
+    if(event.key==='Escape'&&tray&&!tray.inert){
+      const form=tray.closest('form');
+      setChatTools(form,false);form.querySelector('.chat-plus').focus();return;
+    }
     const menu=root.querySelector('.site-menu[open]');
     if(menu&&event.key==='Escape'){menu.open=false;menu.querySelector('summary').focus();}
   });

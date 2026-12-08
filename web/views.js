@@ -109,19 +109,18 @@
           <ul class="upload-preview" aria-label="첨부 미리보기"></ul><p class="compose-error" role="alert"></p>
           <div class="chat-compose-row">
             <button class="chat-plus" type="button" data-action="chat-tools" aria-label="첨부 메뉴" aria-expanded="false" aria-controls="chat-tools">＋</button>
+          <div id="chat-tools" class="chat-tools" inert><div class="chat-tool-sheet">
+            <div class="attach-choices">${[['visual','▧','사진·동영상'],['document','▤','파일'],['emoji','☺','이모티콘'],['poll','☑','투표']].map(([kind,icon,label])=>`<button type="button" data-action="chat-pick" data-value="${kind}"${kind==='emoji'?' aria-expanded="false" aria-controls="emoji-picker"':''}><span aria-hidden="true">${icon}</span>${label}</button>`).join('')}</div>
+            <small>최대 10개 · 합계 12MB</small>
+            <div id="emoji-picker" class="emoji-picker" hidden>${[['🎸','기타'],['🥁','드럼'],['🎤','마이크'],['🎵','음표'],['👏','박수'],['👍','좋아요'],['😊','미소'],['💚','초록 하트'],['🔥','불꽃'],['🎉','축하'],['🙌','환호'],['🤘','록']].map(([emoji,label])=>`<button type="button" data-action="insert-emoji" data-value="${emoji}" aria-label="${label}">${emoji}</button>`).join('')}</div>
+          </div></div>
             <div class="chat-entry"><textarea name="text" aria-label="메시지" rows="1" maxlength="3000" placeholder="메시지 입력"></textarea>
             <label class="feed-toggle" title="피드로 보내기"><input type="checkbox" name="shared" aria-label="피드로 보내기"><span aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 18V6m-6 6 6-6 6 6"/></svg></span></label></div>
             <button class="primary chat-submit" type="submit">전송</button>
           </div><small class="sharing-hint">↑ 이 메시지는 피드에도 올라갑니다</small>
-          <div id="chat-tools" class="chat-tools" hidden>
-            <div class="attach-choices">${[['visual','▧','사진·동영상'],['document','▤','파일'],['emoji','☺','이모티콘'],['gif','GIF','GIF']].map(([kind,icon,label])=>`<button type="button" data-action="chat-pick" data-value="${kind}"${kind==='emoji'?' aria-expanded="false" aria-controls="emoji-picker"':''}><span aria-hidden="true">${icon}</span>${label}</button>`).join('')}</div>
-            <small>최대 10개 · 합계 12MB</small>
-            <div id="emoji-picker" class="emoji-picker" hidden>${[['🎸','기타'],['🥁','드럼'],['🎤','마이크'],['🎵','음표'],['👏','박수'],['👍','좋아요'],['😊','미소'],['💚','초록 하트'],['🔥','불꽃'],['🎉','축하'],['🙌','환호'],['🤘','록']].map(([emoji,label])=>`<button type="button" data-action="insert-emoji" data-value="${emoji}" aria-label="${label}">${emoji}</button>`).join('')}</div>
-          </div>
           <input hidden type="file" name="file" data-picker="visual" multiple accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm">
           <input hidden type="file" name="file" data-picker="document" multiple>
-          <input hidden type="file" name="file" data-picker="gif" multiple accept="image/gif,.gif">
-        </form>${newPollForm()}</section>`
+        </form>${newPollForm(true)}</section>`
       :`${tab==='polls'?switcher:''}<section id="channel-content"></section>`}`;
   }
   function chatMessage(p,archive=0) {
@@ -153,8 +152,10 @@
     return `<section class="panel padded poll-card"><h3>${esc(p.question)}</h3>${p.closes?`<p>마감 ${esc(p.closes)}</p>`:''}
       <form data-form="vote" data-value="${p.id}" class="form">${p.options.map((op,i)=>`<label class="vote"><input type="radio" name="choice" value="${i}" ${p.mine===i?'checked':''} ${closed?'disabled':'required'}>${esc(op)} <span>${p.votes.find(v=>v.choice===i)?.count??0}표</span></label>`).join('')}${closed?'':'<button class="secondary">투표 저장</button>'}</form></section>`;
   }
-  function newPollForm(){
-    return `<details class="panel padded"><summary>새 투표 만들기</summary><form class="form" data-form="poll">${field('question','질문','maxlength="160" required')}<label class="field">선택지 (줄마다 하나)<textarea name="options" rows="4" required></textarea></label>${field('closes','마감일','type="date"')}<button class="primary">투표 열기</button></form></details>`;
+  function newPollForm(chat=false){
+    const form=`<form class="form" data-form="poll">${field('question','질문','maxlength="160" required')}<label class="field">선택지 (줄마다 하나)<textarea name="options" rows="4" required></textarea></label>${field('closes','마감일','type="date"')}<button class="primary">투표 열기</button></form>`;
+    if(chat)return `<dialog id="chat-poll-dialog" aria-labelledby="chat-poll-title"><header><h2 id="chat-poll-title">새 투표 만들기</h2>${button('닫기','close-chat-poll')}</header>${form}</dialog>`;
+    return `<details class="panel padded"><summary>새 투표 만들기</summary>${form}</details>`;
   }
   function pollView(polls) {
     return `<div class="stack">${polls.map(p=>pollCard(p)).join('')||empty('등록된 투표가 없습니다.')}

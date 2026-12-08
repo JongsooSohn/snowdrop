@@ -79,7 +79,11 @@ public final class MainActivity extends Activity {
                 if (!sameOrigin(Uri.parse(view.getUrl() == null ? "" : view.getUrl()))) return false;
                 if (files != null) files.onReceiveValue(null);
                 files = callback;
-                try { startActivityForResult(preferences.createIntent(), PICK_ATTACHMENT); }
+                try {
+                    Intent picker = preferences.createIntent();
+                    picker.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, preferences.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE);
+                    startActivityForResult(picker, PICK_ATTACHMENT);
+                }
                 catch (ActivityNotFoundException exception) { files.onReceiveValue(null); files = null; }
                 return true;
             }
@@ -141,7 +145,14 @@ public final class MainActivity extends Activity {
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request,result,data);
         if (request==PICK_ATTACHMENT && files!=null) {
-            files.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result,data));
+            if (result == RESULT_OK && data != null && data.getClipData() != null) {
+                android.content.ClipData clip = data.getClipData();
+                Uri[] selected = new Uri[clip.getItemCount()];
+                for (int i = 0; i < selected.length; i++) selected[i] = clip.getItemAt(i).getUri();
+                files.onReceiveValue(selected);
+            } else {
+                files.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result,data));
+            }
             files=null;
         } else if (request==SAVE_BACKUP) {
             String content=backup;

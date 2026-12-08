@@ -42,10 +42,10 @@ export function planSchedule(templates, existing, from, until) {
       for (const {team,preferred} of assignments.sort((a,b) => Number(Boolean(b.team.fixed_room))-Number(Boolean(a.team.fixed_room)))) {
         if (booked.some(e => e.channel === team.channel)) continue;
         const room = team.fixed_room
-          ? (claimed.has(team.fixed_room) ? null : team.fixed_room)
+          ? (claimed.has(team.fixed_room) || (group.length===2 && !available.includes(team.fixed_room)) ? null : team.fixed_room)
           : [preferred, ...available].find(r => !claimed.has(r));
         if (!room) {
-          conflicts.push({day: label, start, team: team.title, reason: '합주실이 이미 사용 중입니다.'});
+          conflicts.push({day: label, start, team: team.title, reason: group.length===2 && team.fixed_room==='2F' ? '두 팀 편성은 홀·룸을 사용합니다. 고정 합주실을 변경해 주세요.' : '합주실이 이미 사용 중입니다.'});
           continue;
         }
         claimed.add(room);

@@ -166,3 +166,9 @@ END;
 CREATE TRIGGER IF NOT EXISTS refresh_on_unreact AFTER DELETE ON reactions BEGIN
   UPDATE feeds SET revision=revision+1 WHERE id=(SELECT feed FROM posts WHERE id=OLD.post);
 END;
+
+CREATE TABLE IF NOT EXISTS recovery_codes (
+  person INTEGER PRIMARY KEY REFERENCES people(id) ON DELETE CASCADE,
+  digest TEXT NOT NULL,
+  expires INTEGER
+);

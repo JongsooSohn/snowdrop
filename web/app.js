@@ -1,7 +1,7 @@
 import {mountSongFinder,queryFor,api as finderApi} from './song-finder.js';
 import { read,send,page,setCacheScope,archiveCache,archiveBlob,restoreBlob } from './cache.js';
-import { esc,heading,button,field,select,empty,hour,fmt,publicHome,publicForm,shell,media,feedPost,channelView,rangeNav,calendarGrid,pollView } from './views.js';
-import { adminView,memberTools,states } from './admin.js';
+import { recoveryCodeForm,esc,heading,button,field,select,empty,hour,fmt,publicHome,publicForm,shell,media,feedPost,channelView,rangeNav,calendarGrid,pollView } from './views.js';
+import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js';
 
   const root=document.querySelector('#app');
   const message=document.querySelector('#feedback');
@@ -20,6 +20,9 @@ import { adminView,memberTools,states } from './admin.js';
   let unmountFinder;
   let renderedRoute='';
   let schedulePreview;
+  let practiceShift=0;
+  let practiceData;
+  let weekPreview;
   let ownerInvite;
   function readOwnerInvite() {
     const invite=/^#\/invite\/([a-f0-9]{64})$/.exec(location.hash);
@@ -152,12 +155,12 @@ import { adminView,memberTools,states } from './admin.js';
   }
   const dateKey=(d)=>d.toISOString().slice(0,10);
   const dateToday=()=>new Date(new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(new Date())+'T00:00:00Z');
-  function dates() {
+  function dates(mode=cal.mode,shift=cal.shift) {
     const current=dateToday();
     const span=[];
     const label=(d)=>new Intl.DateTimeFormat('ko-KR',{month:'numeric',day:'numeric',weekday:'short',timeZone:'UTC'}).format(d);
-    if(cal.mode==='month') {
-      const year=current.getUTCFullYear(), month=current.getUTCMonth()+cal.shift;
+    if(mode==='month') {
+      const year=current.getUTCFullYear(), month=current.getUTCMonth()+shift;
       const start=new Date(Date.UTC(year,month,1));
       const end=new Date(Date.UTC(year,month+1,0));
       const offset=(start.getUTCDay()+6)%7;
@@ -167,7 +170,7 @@ import { adminView,memberTools,states } from './admin.js';
         span.push({key:dateKey(day),label:label(day)});
       }
     } else {
-      current.setUTCDate(current.getUTCDate()-((current.getUTCDay()+6)%7)+cal.shift*7);
+      current.setUTCDate(current.getUTCDate()-((current.getUTCDay()+6)%7)+shift*7);
       for(let i=0;i<7;i++){
         span.push({key:dateKey(current),label:label(current)});
         current.setUTCDate(current.getUTCDate()+1);
@@ -181,7 +184,7 @@ import { adminView,memberTools,states } from './admin.js';
     const show=(raw)=>{
       if(token!==renderVersion || !byId(target)) return;
       const events=cal.mine&&!channel?raw.filter(e=>account.channels.some(c=>c.id===e.channel&&c.kind==='team'&&c.membership)):raw;
-      byId(target).innerHTML=rangeNav(cal.mode,from,until,channel,cal.mine)+calendarGrid(days,events,account.user.role==='admin');
+      byId(target).innerHTML=rangeNav(cal.mode,from,until,channel,cal.mine)+(cal.mode==='week'&&!channel?roomBoard(days,events)+(account.user.role==='admin'?'<details><summary>등록 일정 관리</summary>'+calendarGrid(days,events,true)+'</details>':''):calendarGrid(days,events,account.user.role==='admin'));
     };
     show(await page(path,{showCached:show,ttl:20_000}));
   }
@@ -193,7 +196,7 @@ import { adminView,memberTools,states } from './admin.js';
       ${select('theme','화면 모드',[['system','시스템 설정 따르기'],['light','라이트'],['dark','다크']]).replace('value="'+user.settings.theme+'"','value="'+user.settings.theme+'" selected')}
       ${select('channelTheme','채널 화면',[['light','항상 흰 배경'],['inherit','앱 설정 따르기']]).replace('value="'+(user.settings.channelTheme??'light')+'"','value="'+(user.settings.channelTheme??'light')+'" selected')}
       ${select('font','글자 크기',[['small','작게'],['normal','기본'],['large','크게'],['largest','아주 크게']]).replace('value="'+user.settings.font+'"','value="'+user.settings.font+'" selected')}
-      <p class="panel padded">미리보기 · 이번 주 합주는 오후 8시입니다.</p><button class="primary">설정 저장</button></form>`;
+      <p class="panel padded">미리보기 · 이번 주 합주는 오후 8시입니다.</p><button class="primary">설정 저장</button><output aria-live="polite"></output></form>`;
     return `${heading(user.status==='pending'?'가입 승인 대기':'내 정보',user.name+' · '+(states[user.status]??''))}<div class="stack">${user.status==='pending'?'<p class="panel padded">가입 신청을 받았습니다. 운영진이 승인하면 메인 채널과 배정된 팀 채널을 이용할 수 있습니다.</p>':''}
       <details class="panel padded" open><summary>보관함</summary>
         ${account.archives.map(a=>`<p><a class="inline" href="#/archive/${a.id}">${esc(a.name)} · ${esc(fmt(a.frozen))}</a></p>`).join('')||empty('보관한 채널 기록이 없습니다.')}
@@ -202,6 +205,7 @@ import { adminView,memberTools,states } from './admin.js';
       <details class="panel padded"><summary>환경설정</summary>${form}</details>
       <details class="panel padded"><summary>회비 납부</summary><p>온라인 납부 준비 중</p><div id="dues"></div></details>
       ${user.role==='admin'&&user.status==='active'?'<a class="secondary" href="#/admin">운영진 화면 열기</a>':''}
+      ${recoveryCodeForm()}
       ${button('로그아웃','logout')}
       </div>`;
   }
@@ -214,9 +218,10 @@ import { adminView,memberTools,states } from './admin.js';
     const parts=location.hash.replace(/^#\/?/,'').split('/');
     const [name,id,tab,feed]=parts;
     if(!account.user && ['about','facts','recruitment','location'].includes(name)) return {name:'landing',anchor:name};
-    if(name==='login'||name==='apply') return {name,id:Number(id)};
+    if(['login','apply','recover'].includes(name)) return {name,id:Number(id)};
     if(!account.user) return {name:'landing'};
     if(name==='home'&&account.user.status==='active') return {name:'home',tab:id||'feed',feed:Number(tab)};
+    if(name==='post' && account.user.status==='active') return {name,id:Number(id)};
     if(name==='archive') return {name,id:Number(id)};
     if(name==='account'||account.user.status!=='active') return {name:'account'};
     if(name==='channels'&&id) return {name:'channel',id:Number(id),tab:tab||'feed',feed:Number(feed)};
@@ -230,6 +235,7 @@ import { adminView,memberTools,states } from './admin.js';
     unmountFinder?.();unmountFinder=null;
     resetPager();
     view=loadView();
+    practiceData=null;weekPreview=null;schedulePreview=null;
     if(!account.user || ownerInvite&&['apply','login'].includes(view.name)) {
       if(view.name==='landing') {
         root.innerHTML=publicHome(publicInfo??defaultInfo);
@@ -274,6 +280,12 @@ import { adminView,memberTools,states } from './admin.js';
         const data=await read('/channels/'+channel.id+'/members');
         if(token===renderVersion) byId('channel-content').innerHTML=memberTools(channel.id,data);
       } else if(token===renderVersion) byId('channel-content').innerHTML=empty('이 메뉴를 이용할 수 없습니다.');
+    } else if(view.name==='post'){
+      const post=await read('/posts/'+view.id);
+      if(token!==renderVersion)return;
+      const channel=channels.find(c=>c.id===post.channel);
+      const href=channel?.kind==='main'?'#/home/feed/'+post.feed:'#/channels/'+post.channel+'/feed/'+post.feed;
+      memberContent(user,channel?.kind==='main'?'home':'channel',`<a class="inline" href="${href}">← ${esc(channel?.name)} 피드</a><h1>공지 원문</h1><section class="timeline">${feedPost(post,{manager:user.role==='admin'||channel?.membership==='manager'})}</section>`,post.channel);
     } else if(view.name==='account'||['login','apply'].includes(view.name)) {
       memberContent(user,'account',accountPage(user));
       const entries=await read('/dues');
@@ -289,14 +301,21 @@ import { adminView,memberTools,states } from './admin.js';
       }
     } else if(view.name==='channels') memberContent(user,'channels',heading('채널')+menuList(channels));
     else if(view.name==='calendar'){
-      memberContent(user,'calendar',heading('합주 일정')+'<div id="calendar"></div>');
-      await renderCalendar('calendar',0,token);
+      memberContent(user,'calendar',heading('합주 일정')+'<section id="my-practice"></section><div id="calendar"></div>');
+      await Promise.all([renderCalendar('calendar',0,token),page('/calendar/upcoming',{ttl:30_000}).then(events=>{
+        if(token===renderVersion&&events.length)byId('my-practice').innerHTML='<h2>다음 내 합주</h2>'+events.map(e=>`<p><strong>${esc(e.name)}</strong> · ${e.day?esc(e.day)+' · '+hour(e.start)+'–'+hour(e.finish)+' · '+esc(e.room):'예정된 합주 없음'}</p>`).join('');
+      })]);
     } else if(view.name==='songs'){
       const currentFeed=view.feed;
       const channel=channels.find(c=>c.feeds.some(f=>f.id===currentFeed));
-      memberContent(user,'songs','<section id="finder-page" aria-label="선곡"></section>');
+      const destinations=channels.flatMap(c=>c.feeds.map(f=>({channel:c,feed:f})));
+      const options=destinations.map(({channel:c,feed:f})=>`<option value="${f.id}"${f.id===currentFeed?' selected':''}>${esc(c.name)} › ${esc(f.name)}</option>`).join('');
+      memberContent(user,'songs',`<section id="finder-page" aria-label="선곡"></section>
+        <dialog id="share-dialog" aria-labelledby="share-title"><h2 id="share-title">피드에 곡 제안</h2><p id="share-song"></p><form data-form="share-song" class="form">
+        <label class="field">게시할 피드<select required name="feed"><option value="">팀과 피드 선택</option>${options}</select></label><input type="hidden" name="song"><p class="compose-error" role="alert"></p>
+        <div class="actions">${button('취소','close-share')}<button class="primary">제안 게시</button></div></form></dialog>`);
       unmountFinder=mountSongFinder(byId('finder-page'),{
-        feedName:channel?.name,
+        feedName:channel?channel.name+' › '+channel.feeds.find(f=>f.id===currentFeed).name:undefined,
         load:(filters,cursor,signal)=>{
           if(!filters.saved)return finderApi('/api/catalog?'+queryFor(filters,cursor),signal);
           const query=new URLSearchParams({q:filters.q,only:'starred'});
@@ -306,10 +325,10 @@ import { adminView,memberTools,states } from './admin.js';
         toggleStar:(song,enabled)=>send('/songs/'+song.id+'/star',{enabled}),
         reviews:song=>read('/songs/'+song.id+'/reviews'),
         addReview:(song,body)=>send('/songs/'+song.id+'/reviews',{text:body}),
-        share:channel?async song=>{
-          await send('/feed/'+currentFeed,{song:song.id,text:'이 곡을 합주곡으로 제안합니다.'});
-          location.hash='#/channels/'+channel.id+'/feed/'+currentFeed;
-          notify('곡을 공유했습니다.');
+        share:destinations.length?song=>{
+          const dialog=byId('share-dialog'),form=dialog.querySelector('form');
+          form.reset();form.elements.song.value=song.id;form.querySelector('.compose-error').textContent='';
+          byId('share-song').textContent=song.title+' · '+song.artist;dialog.showModal();
         }:undefined,
       });
     } else if(view.name==='admin'&&user.role==='admin') {
@@ -317,12 +336,24 @@ import { adminView,memberTools,states } from './admin.js';
       if(token===renderVersion){
         adminData=data;
         memberContent(user,'admin',adminView(data,publicData,view.section));
+        if(view.section==='practice'){
+          const week=dates('week',practiceShift);
+          const previous=dates('week',practiceShift-1);
+          const events=await read('/calendar?from='+previous.from+'&until='+week.until);
+          if(token!==renderVersion)return;
+          practiceData={week,events:events.filter(e=>e.day>=week.from),previous:events.filter(e=>e.day<week.from)};
+          showPractice();
+        }
       }
     } else {
       const main=channels.find(c=>c.kind==='main');
       memberContent(user,'home',heading(user.name+'님, 안녕하세요.')+
         `<div class="stack"><a href="#/calendar" class="panel padded"><h2>이번 주 합주</h2><p>합주시간표 확인 →</p></a>${main?`<a href="#/channels/${main.id}" class="panel padded"><h2>스노우드롭 메인 채널</h2><p>공지와 피드 열기 →</p></a>`:''}${menuList(channels.filter(c=>c.kind!=='main'))}</div>`);
     }
+  }
+  function showPractice(){
+    const {week,events,previous}=practiceData;
+    byId('practice-week').innerHTML=practiceWeek(adminData,week,events,previous,weekPreview);
   }
   function refresh() { return render().catch(failView); }
   const readData = (file)=>new Promise((resolve,reject)=>{
@@ -384,6 +415,21 @@ import { adminView,memberTools,states } from './admin.js';
       else if(mode==='apply') notify('가입 신청을 보냈습니다. 운영진 승인 후 활동할 수 있습니다.');
       await refresh();
     }
+    else if(mode==='recover'){
+      await send('/recover',b);location.hash='#/login';notify('새 비밀번호로 로그인하세요.');
+    }
+    else if(mode==='issue-code'){
+      const {code}=await send('/recovery-code',{password:b.password,person:value||undefined});
+      form.reset();form.querySelector('output').textContent='복구 코드 · '+code;
+    }
+    else if(mode==='share-song'){
+      const channel=account.channels.find(c=>c.feeds.some(f=>f.id===Number(b.feed)));
+      if(!channel)throw new Error('게시할 피드를 선택해 주세요.');
+      await send('/feed/'+b.feed,{song:Number(b.song),text:'이 곡을 합주곡으로 제안합니다.'});
+      byId('share-dialog').close();
+      location.hash=(channel.kind==='main'?'#/home':'#/channels/'+channel.id)+'/feed/'+b.feed;
+      notify(channel.name+'에 곡을 제안했습니다.');
+    }
     else if(mode==='post'){
       const file=b.file?.size?b.file:null;
       if(file?.size>12*1024*1024) throw new Error('첨부는 최대 12MB입니다.');
@@ -395,7 +441,7 @@ import { adminView,memberTools,states } from './admin.js';
     else if(mode==='vote') await update('/polls/'+value+'/vote',b);
     else if(mode==='poll') await update('/channels/'+view.id+'/polls',{...b,options:b.options.split(/\r?\n/).map(s=>s.trim()).filter(Boolean)});
     else if(mode==='preferences') {
-      account.user.settings=await send('/preferences',b);settingsOf(account.user);notify('화면 설정을 저장했습니다.');
+      account.user.settings=await send('/preferences',b);settingsOf(account.user);form.querySelector('output').textContent='화면 설정을 저장했습니다.';
     }
     else if(mode==='restore'){
       if(!b.backup.size || b.backup.size>200*1024*1024) throw new Error('Snowdrop 백업 파일을 선택해 주세요.');
@@ -415,7 +461,13 @@ import { adminView,memberTools,states } from './admin.js';
       }
       await archiveCache(archive.id,archive);location.hash='#/archive/'+archive.id;
     }
-    else if(mode==='person') {await send('/admin/people/'+value,{...b,assignRequested:checked('assignRequested')});await syncSession();await refresh();notify('회원 상태를 저장했습니다.');}
+    else if(mode==='person') {
+      if(['suspended','withdrawn'].includes(b.status)){
+        const person=adminData.people.find(p=>p.id===Number(value));
+        const channelNames=adminData.members.filter(m=>m.person===Number(value)).map(m=>adminData.channels.find(c=>c.id===m.channel)?.name).filter(Boolean);
+        if(!confirm(person.name+' · '+states[b.status]+' 처리할까요?\n대상 채널: '+(channelNames.join(', ')||'없음')+'\n저장 시각까지의 기록을 보관하며 이후 게시글·반응은 볼 수 없습니다.'))return;
+      }
+      await send('/admin/people/'+value,{...b,assignRequested:checked('assignRequested')});await syncSession();await refresh();notify('회원 상태를 저장했습니다.');}
     else if(mode==='channel-new') {await send('/admin/channels',b);await syncSession();await refresh();notify('채널을 생성했습니다.');}
     else if(mode==='member') {await send('/channels/'+value+'/members',b);await syncSession();await refresh();notify('멤버를 추가했습니다.');}
     else if(mode==='feed-new') {await send('/channels/'+value+'/feeds',b);await syncSession();await refresh();notify('피드를 생성했습니다.');}
@@ -423,11 +475,19 @@ import { adminView,memberTools,states } from './admin.js';
     else if(mode==='recruitment'){await send('/admin/recruitment',{...b,parts:list('parts'),published:checked('published')});await info(true);await refresh();notify('모집을 저장했습니다.');}
     else if(mode==='template') await update('/admin/template',b);
     else if(mode==='autofill'){
-      schedulePreview=b;
+      const version=renderVersion;
       const result=await send('/admin/autofill',b);
+      if(version!==renderVersion)return;
+      schedulePreview={...b,signature:result.signature};
       byId('schedule-preview').innerHTML=`<p>${result.entries.length}개 일정 추가 예정</p><ul class="admin-list">
         ${result.entries.map(r=>`<li>${esc(r.day)} · ${esc(r.title)} · ${hour(r.start)} · ${esc(r.room)}</li>`).join('')}
         ${result.conflicts.map(r=>`<li>${esc(r.day)} · ${hour(r.start)} · ${esc(r.team??'')} ${esc(r.reason)}</li>`).join('')}</ul>${result.entries.length?button('편성 적용','autofill-apply','','primary'):''}`;
+    }
+    else if(mode==='slot-event'){
+      const team=adminData.channels.find(c=>c.id===Number(b.channel)&&c.kind==='team');
+      if(!team)throw new Error('합주 팀을 선택해 주세요.');
+      await send('/events',{...b,title:team.name,kind:'rehearsal',start:Number(b.start),finish:Number(b.start)+120});
+      await refresh();notify('합주를 추가했습니다.');
     }
     else if(mode==='event') await update('/events',{...b,start:minutes(b.start),finish:checked('midnight')?1440:minutes(b.finish)});
     else if(mode==='dues') await update('/admin/dues',{...b,paid:checked('paid')});
@@ -441,6 +501,7 @@ import { adminView,memberTools,states } from './admin.js';
       region.hidden=!region.hidden;
       byId('post-'+id).querySelector('[data-action="thread"]').setAttribute('aria-expanded',String(!region.hidden));
     }
+    if(action==='close-share')byId('share-dialog').close();
     if(action==='compose') byId('post-dialog')?.showModal();
     if(action==='close-composer') byId('post-dialog')?.close();
     if(action==='logout'){
@@ -464,11 +525,29 @@ import { adminView,memberTools,states } from './admin.js';
         setTimeout(()=>URL.revokeObjectURL(url),2000);
       }
     }
+    if(action==='practice-week'){practiceShift=Number(id)?practiceShift+Number(id):0;await refresh();}
+    if(action==='preview-week'&&practiceData){
+      const {from,until}=practiceData.week,version=renderVersion;
+      const result=await send('/admin/autofill',{from,until});
+      if(version===renderVersion){weekPreview=result;showPractice();}
+    }
+    if(action==='discard-week'){weekPreview=null;showPractice();}
+    if(action==='slot'){
+      const dialog=byId('slot-dialog'),form=dialog.querySelector('form');
+      if(form){form.elements.day.value=id;form.elements.start.value=second;form.elements.room.value=third;form.querySelector('.compose-error').textContent='';}
+      byId('slot-description').textContent=id+' · '+hour(Number(second))+'–'+hour(Number(second)+120)+' · '+third;
+      dialog.showModal();
+    }
+    if(action==='close-slot')byId('slot-dialog').close();
+    if(action==='apply-week'&&weekPreview){
+      const {from,until}=practiceData.week;
+      await update('/admin/autofill',{from,until,signature:weekPreview.signature,apply:true},'주간 편성을 저장했습니다.');
+    }
     if(action==='cal-move') {cal.shift+=Number(id);await refresh();}
     if(action==='cal-today'){cal.shift=0;cal.mode='week';await refresh();}
     if(action==='cal-mode'){cal.mode=id;cal.shift=0;await refresh();}
     if(action==='event-remove'&&confirm('이 일정을 삭제할까요?')) await update('/admin/events/'+id+'/remove',{});
-    if(action==='member-remove'&&confirm('이전 피드를 보관하고 채널에서 제외할까요?')) {
+    if(action==='member-remove'&&confirm((account.channels.find(c=>c.id===Number(id))?.name??'채널')+'에서 이 회원을 제외할까요? 저장 시각까지의 글과 반응을 보관하며 이후 변경은 볼 수 없습니다.')) {
       await send('/channels/'+id+'/members',{person:second,action:'remove'});
       await syncSession();await refresh();notify('이전 피드를 보관하고 멤버를 제외했습니다.');
     }
@@ -503,7 +582,8 @@ import { adminView,memberTools,states } from './admin.js';
     }
     if(clicked.dataset.action==='pinned'){
       const target=byId(clicked.getAttribute('href').slice(1));
-      if(target) target.scrollIntoView({behavior:'smooth'});else notify('공지 원문은 이전 글을 더 불러오면 볼 수 있습니다.');
+      if(target) target.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+      else location.hash='#/post/'+clicked.getAttribute('href').slice('#post-'.length);
       return;
     }
     clicked.disabled=true;
@@ -515,6 +595,15 @@ import { adminView,memberTools,states } from './admin.js';
   });
   root.addEventListener('change',(event)=>{
     const {target}=event;
+    if(target.closest('[data-form="apply"]')){
+      const form=target.form;
+      const state={years:form.elements.experience.value==='yes',otherPart:new FormData(form).getAll('parts').includes('기타 악기'),otherGenre:new FormData(form).getAll('genres').includes('기타')};
+      for(const [name,visible] of Object.entries(state)){
+        const group=form.querySelector('[data-conditional="'+name+'"]');
+        group.hidden=!visible;form.elements[name].disabled=!visible;
+      }
+    }
+    if(target.closest('[data-form="autofill"]')){schedulePreview=null;byId('schedule-preview').textContent='';}
     if(target.id==='mine'){cal.mine=target.checked;void refresh();}
     if(target.id==='feed-switch')location.hash=(view.name==='home'?'#/home':'#/channels/'+view.id)+'/feed/'+target.value;
     if(target.closest('[data-form="preferences"]')){
@@ -522,6 +611,11 @@ import { adminView,memberTools,states } from './admin.js';
       document.documentElement.dataset.size=target.form.elements.font.value;
     }
     if(target.type==='file' && target.name==='file' && target.files[0])notify('첨부 선택 · '+target.files[0].name);
+  });
+  document.querySelector('.skip').addEventListener('click',event=>{
+    event.preventDefault();
+    const main=root.querySelector('main');
+    if(main){main.tabIndex=-1;main.focus();}
   });
   window.addEventListener('hashchange',()=>{
     readOwnerInvite();

@@ -49,6 +49,13 @@ try {
   });
   assert.equal(gutter.policy,'stable both-edges');
   assert.ok(Math.abs(gutter.original-gutter.short)<1);
+  await desktop.goto(origin+'/#/login');
+  await desktop.getByRole('heading',{name:'로그인'}).waitFor();
+  await desktop.getByRole('link',{name:'본문으로 건너뛰기'}).press('Enter');
+  assert.equal(new URL(desktop.url()).hash,'#/login');
+  assert.ok(await desktop.locator('main').evaluate(m=>document.activeElement===m));
+  await desktop.getByRole('link',{name:'비밀번호를 잊으셨나요?'}).click();
+  await desktop.getByRole('heading',{name:'비밀번호 재설정'}).waitFor();
   await desktop.goto(origin+'/#/invite/'+'a'.repeat(64));
   await desktop.getByRole('heading',{name:'운영진 계정 활성화'}).waitFor();
   assert.equal(new URL(desktop.url()).hash,'#/apply');
@@ -69,6 +76,10 @@ try {
   await mobile.getByLabel('생년월일').fill('1990-01-01');
   await mobile.getByLabel('연락처').fill('010-0000-0000');
   await mobile.getByLabel('거주지역').fill('수원');
+  assert.equal(await mobile.getByLabel('활동 기간').isVisible(),false);
+  await mobile.getByLabel('밴드 활동 경험').selectOption('yes');
+  await mobile.getByLabel('활동 기간').waitFor();
+  await mobile.getByLabel('밴드 활동 경험').selectOption('no');
   await mobile.getByLabel('보컬',{exact:true}).check();
   await mobile.getByLabel('수',{exact:true}).check();
   await mobile.getByLabel('가입 심사와 회원 관리를 위한 신청 정보 제공에 동의합니다.').check();
@@ -146,10 +157,11 @@ try {
   assert.ok(await mobile.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
   assert.deepEqual(errors,[]);
   await mobile.screenshot({path:shots+'/preferences-mobile.png'});
+  const {id:songId}=await post('/songs',{title:'테스트 곡',artist:'테스트 밴드'});
   await mobile.route('**/api/catalog/options',route=>route.fulfill({json:{genres:['인디 록'],moods:['경쾌한']}}));
   await mobile.route('**/api/catalog?*',route=>{
     const query=new URL(route.request().url()).searchParams;
-    const song={id:7,title:'테스트 곡',artist:'테스트 밴드',metadata:{genres:['인디 록'],parts:['드럼']}};
+    const song={id:songId,title:'테스트 곡',artist:'테스트 밴드',metadata:{genres:['인디 록'],parts:['드럼']}};
     const items=query.get('q')==='검색 결과 없음'?[]:[song];
     return route.fulfill({json:{items,total:items.length,next:null}});
   });
@@ -160,6 +172,12 @@ try {
   await mobile.getByText('조건에 맞는 곡이 없습니다.',{exact:false}).waitFor();
   await mobile.getByRole('button',{name:'필터 초기화'}).click();
   await mobile.getByRole('heading',{name:'테스트 곡',exact:true}).waitFor();
+  await mobile.getByRole('button',{name:'피드에 제안'}).click();
+  const share=mobile.getByRole('dialog',{name:'피드에 곡 제안'});
+  await share.getByLabel('게시할 피드').selectOption(String(feed));
+  await share.getByRole('button',{name:'제안 게시'}).click();
+  await mobile.waitForURL('**/#/channels/'+team+'/feed/'+feed);
+  await mobile.getByText('이 곡을 합주곡으로 제안합니다.').waitFor();
   const staffMobile=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,storageState:await admin.storageState()});
   await staffMobile.goto(origin+'/#/admin');
   await staffMobile.getByRole('heading',{name:'가입 신청과 회원'}).waitFor();
@@ -168,7 +186,21 @@ try {
   await staffMobile.getByRole('heading',{name:'합주 편성'}).waitFor();
   await staffMobile.getByRole('button',{name:'자동 채우기 미리보기'}).waitFor();
   assert.ok(await staffMobile.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
-  await staffMobile.screenshot({path:shots+'/admin-mobile.png'});
+  const board=staffMobile.getByRole('table',{name:'주간 합주실 배정'});
+  await board.getByRole('button',{name:/빈칸에 합주 추가/}).first().click();
+  const slot=staffMobile.getByRole('dialog',{name:'빈칸에 합주 추가'});
+  await slot.getByLabel('합주 팀').selectOption(String(team));
+  await slot.getByRole('button',{name:'합주 저장'}).click();
+  await board.getByText('수동 일정').waitFor();
+  await post('/admin/template',{channel:team,weekday:2,start:1200,priority:0});
+  await staffMobile.getByRole('button',{name:'자동 채우기 미리보기'}).click();
+  await board.getByText('편성 예정',{exact:true}).waitFor();
+  await staffMobile.screenshot({path:shots+'/admin-mobile.png',animations:'disabled'});
+  await staffMobile.getByRole('button',{name:'편성 적용'}).click();
+  await board.getByText('자동 편성',{exact:true}).waitFor();
+  assert.equal(await board.getByText('수동 일정').count(),1);
+  await staffMobile.getByRole('button',{name:'다음 주'}).click();
+  await board.getByRole('button',{name:/빈칸에 합주 추가/}).first().waitFor();
   await staffMobile.getByRole('navigation',{name:'운영 메뉴'}).getByRole('link',{name:'장부'}).click();
   await staffMobile.getByRole('heading',{name:'장부'}).waitFor();
   await staffMobile.getByLabel('날짜').fill('2026-12-08');
@@ -177,6 +209,12 @@ try {
   await staffMobile.getByRole('button',{name:'장부 기록'}).click();
   await staffMobile.getByText('관리 화면 검증',{exact:false}).waitFor();
   await staffMobile.close();
+  const {code}=await post('/recovery-code',{password:'test-only-operations-password',person:person.id});
+  await post('/recover',{email:person.email,code,password:'new-test-only-password'});
+  const replay=await admin.post('/api/recover',{data:{email:person.email,code,password:'replayed-test-password'}});
+  assert.equal(replay.status(),400);
+  const oldSession=await (await mobile.request.get(origin+'/api/session')).json();
+  assert.equal(oldSession.user,null);
   console.log('Browser passed: recruitment → application → approval, channel prefetch and scroll, theme/text settings.');
 } finally {
   await admin.dispose();

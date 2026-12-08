@@ -8,14 +8,14 @@
     <header class="finder-heading"><div><h1>선곡 도우미</h1><p>${feed?`${esc(feed)} 피드에 제안할 곡을 찾아보세요.`:'다음 합주에서 연주할 곡을 찾아보세요.'}</p></div><span class="nav-icon nav-songs" aria-hidden="true"></span></header>
     <form class="finder-form" role="search" aria-label="선곡 검색">
       <div class="finder-search"><label class="field">곡 또는 아티스트<input type="search" name="q" autocomplete="off" maxlength="90" placeholder="곡 제목이나 아티스트를 입력하세요"></label><button class="primary">검색</button></div>
-      <div class="finder-filters">${opt('origin','곡 분류',[all,['korean','국내곡'],['foreign','해외곡']])}${opt('genre','장르',[['','전체']])}${opt('vocal','보컬 구성',[all,['male','남성'],['female','여성'],['duet','듀엣']])}</div>
-      <details class="finder-more"><summary>상세 필터</summary><div class="finder-filters padded">
+      <details class="finder-more"><summary>필터</summary><div class="finder-filters">${opt('origin','곡 분류',[all,['korean','국내곡'],['foreign','해외곡']])}${opt('genre','장르',[['','전체']])}${opt('vocal','보컬 구성',[all,['male','남성'],['female','여성'],['duet','듀엣']])}</div>
+      <div class="finder-filters padded">
         ${opt('mood','분위기',[['','전체']])}${opt('era','발매 시기',[all,['before1980','1989년 이전'],['1990s','1990년대'],['2000s','2000년대'],['2010s','2010년대'],['2020s','2020년대']])}
         ${opt('sort','정렬',[['registered','최근 등록'],['release_desc','최신 발매'],['release_asc','오래된 발매'],['title','곡 제목'],['artist','아티스트']])}
         ${opt('guitar2','기타 2 악보',yes)}${opt('keyboard','건반 악보',yes)}
         <label class="toggle"><input type="checkbox" name="baseBand"> 기타·베이스·드럼 악보</label>
       </div></details>
-    </form>
+    </form><div class="filter-selection" aria-live="polite"></div>
     <div class="finder-tools"><p class="finder-status" role="status" aria-live="polite"></p><div class="actions"><button type="button" class="secondary" data-finder="saved" aria-pressed="false">찜한 곡</button><button type="button" class="inline" data-finder="reset">필터 초기화</button></div></div>
     <div class="finder-error"></div><div class="finder-results" aria-label="곡 목록"></div>
     <div class="finder-more-results"><button type="button" class="secondary" data-finder="more" hidden>더 보기</button></div></section>`;
@@ -62,6 +62,20 @@
     const error=element.querySelector('.finder-error');
     const more=element.querySelector('[data-finder=more]');
     const load=services.load??((current,cursor,signal)=>api('/api/catalog?'+queryFor(current,cursor),signal));
+    function selectedFilters(){
+      const box=element.querySelector('.filter-selection');box.replaceChildren();
+      for(const key of Object.keys(defaults)){
+        if(key==='q'||key==='saved'||state[key]===defaults[key]||state.saved)continue;
+        const control=form.elements[key];
+        const chip=document.createElement('button');
+        chip.type='button';chip.className='secondary';
+        const value=control.selectedOptions?.[0]?.textContent??'기본 밴드 악보';
+        chip.textContent=value+' ×';chip.setAttribute('aria-label',value+' 필터 해제');
+        chip.onclick=()=>{if(control.type==='checkbox')control.checked=false;else control.value=defaults[key];capture();void refresh();};
+        box.append(chip);
+      }
+      form.querySelector('.finder-more').hidden=state.saved;
+    }
     function controls(){more.hidden=!next;more.disabled=opening;}
     function preload(){
       if(!next||nextPromise)return;
@@ -85,6 +99,7 @@
       error.innerHTML=entries.size?'':`<div class="finder-empty"><p>${state.saved?'찜한 곡이 없습니다.':'조건에 맞는 곡이 없습니다. 검색어를 줄이거나 필터를 바꿔 보세요.'}</p></div>`;
     }
     async function refresh(){
+      selectedFilters();
       clearTimeout(timer);
       abort?.abort();
       abort=new AbortController();

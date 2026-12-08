@@ -1,5 +1,5 @@
 import { getCatalog, getCatalogOptions } from './catalog-source.mjs';
-import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
+import { randomBytes, createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { hashPassword, authenticate, emailAddress, session, createSession, clearSession } from './auth.mjs';
 import { addMember, channelAccess, feedPage, freezeChannel, visiblePost } from './community.mjs';
 import { choice, day, fail, httpsUrl, integer, list, text } from './validation.mjs';
@@ -131,7 +131,7 @@ export function createApi(db, config) {
     settings:Object.fromEntries(db.all('SELECT key,value FROM settings').map(({key,value})=>[key,value])),
     recruitment:db.all(`SELECT r.id,c.name,c.id AS channel,r.parts,r.description FROM recruitment r
       JOIN channels c ON c.id=r.channel WHERE r.published=1 ORDER BY r.id DESC LIMIT 50`)
-      .map(row=>({...row,parts:JSON.parse(row.parts)})),
+      .map(row=>({...row,parts:JSON.parse(row.parts),practice:db.all('SELECT weekday,start,fixed_room FROM templates WHERE channel=? ORDER BY weekday,start',row.channel)})),
     parts:PARTS, days:DAYS, genres:GENRES,
   }));
   get('/session','public',({user}) => user ? {
@@ -181,6 +181,36 @@ export function createApi(db, config) {
     createSession(db,response,person,config.secure);
     return {okay:true};
   });
+  post('/recovery-code','signed',async ({user,body,request})=>{
+    limitAuth(request.socket.remoteAddress??'');
+    const person=db.one('SELECT email FROM people WHERE id=?',user.id);
+    await authenticate(db,person.email,body.password);
+    const target=body.person?idOf(body.person):user.id;
+    const assisted=target!==user.id;
+    const current=session(db,request);
+    if(current?.id!==user.id)fail(401,'다시 로그인해 주세요.');
+    if(assisted && (current.role!=='admin'||current.status!=='active'||db.one('SELECT role FROM people WHERE id=?',target)?.role!=='member')) fail(403,'이 회원의 코드를 발급할 수 없습니다.');
+    const code=randomBytes(16).toString('hex');
+    db.run('INSERT OR REPLACE INTO recovery_codes(person,digest,expires) VALUES(?,?,?)',target,createHash('sha256').update(code).digest('hex'),assisted?Date.now()+15*60_000:null);
+    return {code};
+  });
+  post('/recover','public',async ({body,request})=>{
+    limitAuth(request.socket.remoteAddress??'');
+    const email=emailAddress(body.email);
+    const code=String(body.code??'').trim().toLowerCase();
+    const digest=createHash('sha256').update(code).digest('hex');
+    const lookup=()=>db.one('SELECT r.person FROM recovery_codes r JOIN people p ON p.id=r.person WHERE p.email=? AND r.digest=? AND (r.expires IS NULL OR r.expires>?)',email,digest,Date.now());
+    if(!lookup()) fail(400,'이메일과 복구 코드를 확인해 주세요.');
+    const password=await hashPassword(body.password);
+    return db.transaction(()=>{
+      const row=lookup();
+      if(!row) fail(400,'이미 사용했거나 만료된 코드입니다.');
+      db.run('DELETE FROM recovery_codes WHERE person=?',row.person);
+      db.run('UPDATE people SET password=?,revision=revision+1 WHERE id=?',password,row.person);
+      db.run('DELETE FROM sessions WHERE person=?',row.person);
+      return {okay:true};
+    });
+  });
   post('/logout','public',({request,response}) => {
     clearSession(db,request,response,config.secure);
     return {okay:true};
@@ -217,6 +247,10 @@ export function createApi(db, config) {
       if(song) db.run('INSERT INTO song_posts VALUES(?,?)',postId,song);
       return {id:postId};
     });
+  });
+  get('/posts'+id,'active',({args,user})=>{
+    const post=visiblePost(db,user,idOf(args[0]));
+    return {...feedPage(db,post.feed,post.id-1,post.id+1,1,user.id).items[0],feed:post.feed,channel:post.channel};
   });
   post('/posts'+id+'/reply','active',({args,user,body}) => {
     const p = visiblePost(db,user,idOf(args[0]));
@@ -268,6 +302,16 @@ export function createApi(db, config) {
     const proof = typeof body.proof==='string' && /^[a-f0-9]{64}$/.test(body.proof) ? body.proof : '';
     if(!proof||!timingSafeEqual(Buffer.from(proof,'hex'),Buffer.from(sealArchive(config.secret,user.id,a),'hex'))) fail(400,'이 계정의 백업 파일을 선택해 주세요.');
     return {...a,proof};
+  });
+  get('/calendar/upcoming','active',({user})=>{
+    const now=new Date();
+    const clock=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Seoul',hourCycle:'h23',hour:'2-digit',minute:'2-digit'}).format(now).split(':').map(Number);
+    const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(now);
+    return db.all(`SELECT c.id AS channel,c.name,e.day,e.start,e.finish,e.room
+      FROM memberships m JOIN channels c ON c.id=m.channel
+      LEFT JOIN events e ON e.id=(SELECT id FROM events WHERE channel=c.id AND kind='rehearsal'
+        AND (day>? OR (day=? AND finish>?)) ORDER BY day,start,id LIMIT 1)
+      WHERE m.person=? AND c.kind='team' ORDER BY e.day IS NULL,e.day,e.start,c.name`,today,today,clock[0]*60+clock[1],user.id);
   });
   get('/calendar','active',({user,query}) => {
     const from=day(query.get('from')), until=day(query.get('until'));
@@ -476,11 +520,13 @@ function registerAdmin({get,post,id,db}) {
     const templates=db.all('SELECT t.*,c.name AS title FROM templates t JOIN channels c ON c.id=t.channel');
     const events=db.all('SELECT * FROM events WHERE day BETWEEN ? AND ?',from,until);
     const result=planSchedule(templates,events,from,until);
+    const signature=createHash('sha256').update(JSON.stringify(result)).digest('hex');
+    if(b.apply===true && b.signature!==undefined && b.signature!==signature) fail(409,'일정이 바뀌었습니다. 미리보기를 다시 확인해 주세요.');
     if(b.apply===true) for(const entry of result.entries) {
       availability(db,{...entry,kind:'rehearsal'});
       insertEvent(db,{...entry,kind:'rehearsal'},1);
     }
-    return result;
+    return {...result,signature};
   }));
   post('/admin/events'+id+'/remove','admin',({args})=>{
     db.run('DELETE FROM events WHERE id=?',idOf(args[0]));

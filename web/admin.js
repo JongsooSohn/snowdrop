@@ -1,4 +1,4 @@
-import { esc,button,field,select,checks,empty,hour } from './views.js';
+import { recoveryCodeForm,esc,button,field,select,checks,empty,hour } from './views.js';
 
   const row = (name,body) => `<details class="panel padded"><summary>${esc(name)}</summary>${body}</details>`;
   const on = (dataForm,label,body,value='') => `<form class="form" data-form="${dataForm}" data-value="${esc(value)}">${body}<button class="primary">${esc(label)}</button></form>`;
@@ -26,6 +26,42 @@ import { esc,button,field,select,checks,empty,hour } from './views.js';
       `<label class="consent"><input type="checkbox" name="midnight">종료 시간이 자정(24:00)입니다</label>`+
       select('room','합주실',roomOptions)+select('kind','종류',[['event','행사'],...(admin?[['rehearsal','합주']]:[])]));
   }
+  const roomLabels={H:'홀 (H)',R:'룸 (R)','2F':'2F'};
+  function roomBoard(days,events,{editable=false,preview=null,previous=[]}={}) {
+    const occupied=[...events,...(preview?.entries??[]).map(e=>({...e,proposed:true}))];
+    const rows=days.map(day=>{
+      const weekend=[0,6].includes(new Date(day.key+'T00:00:00Z').getUTCDay());
+      const slots=weekend?[660,780,900]:[1200,1320];
+      const daily=occupied.filter(e=>e.day===day.key);
+      const prior=new Date(day.key+'T00:00:00Z');prior.setUTCDate(prior.getUTCDate()-7);
+      const lastDay=prior.toISOString().slice(0,10);
+      const times=slots.map(start=>`<tr><th scope="row">${hour(start)}<small>${hour(start+120)}</small></th>${Object.keys(roomLabels).map(room=>{
+        const booked=daily.filter(e=>e.room===room&&e.start<start+120&&e.finish>start);
+        const cell=booked.map(e=>{
+          const last=previous.find(old=>old.day===lastDay&&old.channel===e.channel&&old.start===e.start&&old.room);
+          const exact=e.start!==start||e.finish!==start+120?`<small>${hour(e.start)}–${hour(e.finish)}</small>`:'';
+          return `<div class="room-entry${e.proposed?' proposed':''}"><strong>${esc(e.title)}</strong>${exact}${editable?`<small>${e.proposed?'편성 예정':e.generated?'자동 편성':'수동 일정'}${last?' · 지난주 '+esc(last.room):''}</small>`:''}</div>`;
+        }).join('');
+        return `<td>${cell||(editable?`<button type="button" class="room-add" data-action="slot" data-value="${day.key},${start},${room}" aria-label="${esc(day.label)} ${hour(start)} ${room} 빈칸에 합주 추가">+ 추가</button>`:'<span class="room-free">비어 있음</span>')}</td>`;
+      }).join('')}</tr>`).join('');
+      const other=daily.filter(e=>!e.room||!slots.some(t=>e.start<t+120&&e.finish>t));
+      return `<tbody><tr class="room-day"><th colspan="4" scope="rowgroup">${esc(day.label)}</th></tr>${times}${other.map(e=>`<tr><th scope="row">${hour(e.start)}</th><td colspan="3">${esc(e.title)} · ${esc(e.room||'장소 미지정')} · ${hour(e.start)}–${hour(e.finish)}</td></tr>`).join('')}</tbody>`;
+    }).join('');
+    return `<table class="room-board" aria-label="주간 합주실 배정"><colgroup><col class="time-col"><col><col><col></colgroup><thead><tr><th scope="col">시간</th>${Object.values(roomLabels).map(v=>`<th scope="col">${v}</th>`).join('')}</tr></thead>${rows}</table>`;
+  }
+  function practiceWeek(data,week,events,previous,preview) {
+    const {days,from,until}=week;
+    const teams=data.channels.filter(c=>c.kind==='team');
+    return `<div class="week-controls">${button('이전 주','practice-week','-1')}<strong>${esc(from)} – ${esc(until)}</strong>${button('다음 주','practice-week','1')}${button('이번 주','practice-week','0')}</div>
+      <div class="week-controls">${button('자동 채우기 미리보기','preview-week','','primary')}</div>
+      ${preview?`<section class="week-preview" aria-label="자동 편성 결과"><strong>편성 예정 ${preview.entries.length}건 · 충돌 ${preview.conflicts.length}건</strong>
+      ${preview.conflicts.map(e=>`<p>충돌 · ${esc(e.day)} ${hour(e.start)} ${esc(e.team??'')} ${esc(e.reason)}</p>`).join('')}
+      ${preview.entries.length?button('편성 적용','apply-week','','primary'):''}${button('미리보기 닫기','discard-week')}</section>`:''}
+      ${roomBoard(days,events,{editable:true,preview,previous})}
+      <dialog id="slot-dialog" aria-labelledby="slot-title"><h3 id="slot-title">빈칸에 합주 추가</h3><p id="slot-description"></p>
+      ${teams.length?on('slot-event','합주 저장',select('channel','합주 팀',channelOptions(teams))+'<input type="hidden" name="day"><input type="hidden" name="start"><input type="hidden" name="room"><p class="compose-error" role="alert"></p>'):'<p>팀과 채널 메뉴에서 팀을 먼저 만들어 주세요.</p>'}
+      ${button('닫기','close-slot')}</dialog>`;
+  }
   const adminSections = [
     ['members','가입 신청과 회원'],['channels','팀과 채널'],['public','홈페이지와 팀 모집'],
     ['practice','합주 편성'],['dues','회비'],['ledger','장부'],['songs','선곡 카탈로그'],
@@ -39,9 +75,9 @@ import { esc,button,field,select,checks,empty,hour } from './views.js';
     ];
     const menu = adminSections.map(([id,label])=>`<a href="#/admin/${id}"${id===active[0]?' aria-current="page"':''}>${label}</a>`).join('');
     const counts = metrics.map(([label,count])=>`<div><dt>${label}</dt><dd>${count.toLocaleString('ko-KR')}</dd></div>`).join('');
-    return `<section class="operations">
+    return `<section class="operations ${active[0]==='practice'?'practice-ops':''}">
       <header class="ops-heading"><h1>운영진</h1><p>회원 승인, 팀 운영, 합주와 회계를 관리합니다.</p></header>
-      <dl class="ops-metrics">${counts}</dl>
+      ${active[0]==='practice'?'':`<dl class="ops-metrics">${counts}</dl>`}
       <div class="ops-layout"><nav class="ops-menu" aria-label="운영 메뉴">${menu}</nav>
         <div class="ops-body"><section aria-labelledby="ops-section-title"><h2 id="ops-section-title">${active[1]}</h2>${panels[active[0]]}</section></div>
       </div>
@@ -57,7 +93,7 @@ import { esc,button,field,select,checks,empty,hour } from './views.js';
         <dl>${Object.entries(appLabels).filter(([k])=>a[k]?.length).map(([k,label])=>`<dt>${label}</dt><dd>${esc(k==='experience'?(a[k]==='yes'?'있음':'없음'):Array.isArray(a[k])?a[k].join(', '):a[k])}</dd>`).join('')}</dl>
         ${on('person','상태 저장',select('status','새 상태',Object.entries(states).filter(([s])=>s!=='pending').sort(([s],[t])=>Number(t===p.status)-Number(s===p.status)))+
           (p.status==='pending'&&requested?'<label class="consent"><input type="checkbox" name="assignRequested" checked>지원한 팀에도 추가</label>':''),p.id)}
-        </details></li>`;
+        ${p.role==='member'?recoveryCodeForm(p.id):''}</details></li>`;
     }).join('');
     const recruiting = recruitment.map(r=>`<li class="actions"><strong>${esc(channels.find(c=>c.id===r.channel)?.name)}</strong><span>${esc(r.parts.join(', '))}</span>${button(r.published?'모집 종료':'공개하기','recruit-toggle',r.id)}</li>`).join('');
     const panels = {
@@ -72,11 +108,11 @@ import { esc,button,field,select,checks,empty,hour } from './views.js';
         `<ul class="admin-list">${recruiting}</ul>`+
         (teams.length?on('recruitment','모집 등록',select('channel','팀',teams)+`<fieldset><legend>모집 파트</legend>${checks('parts',info.parts)}</fieldset>`+
           field('description','간단한 소개','maxlength="350"')+'<label class="consent"><input name="published" type="checkbox" checked>홈페이지에 공개</label>'):empty('팀을 생성한 뒤 모집을 등록할 수 있습니다.')),
-      practice: `<ul class="admin-list">${templates.map(t=>`<li class="actions">${esc(channels.find(c=>c.id===t.channel)?.name)} · ${weekdayOptions[t.weekday][1]} ${hour(t.start)} ${esc(t.fixed_room??'')}${button('삭제','template-remove',[t.channel,t.weekday,t.start].join(','),'inline')}</li>`).join('')}</ul>`+
+      practice: '<div id="practice-week" aria-live="polite"></div><details class="practice-options"><summary>반복 규칙 설정</summary>'+ `<ul class="admin-list">${templates.map(t=>`<li class="actions">${esc(channels.find(c=>c.id===t.channel)?.name)} · ${weekdayOptions[t.weekday][1]} ${hour(t.start)} ${esc(t.fixed_room??'')}${button('삭제','template-remove',[t.channel,t.weekday,t.start].join(','),'inline')}</li>`).join('')}</ul>`+
         (teams.length?on('template','반복 합주 등록',select('channel','팀',teams)+select('weekday','요일',weekdayOptions)+
          select('start','시작 시간',startOptions)+field('priority','같은 시간대의 편성 순서','type="number" value="0" min="0" max="99" required')+select('room','고정 합주실 (선택)',roomOptions)):'')+
-        on('autofill','자동 채우기 미리보기',`<div class="row">${field('from','시작일','type="date" required')}${field('until','종료일','type="date" required')}</div>`)+
-        '<div id="schedule-preview"></div>'+eventForm(all,true)+'<a class="inline" href="#/calendar">합주시간표 열기</a>',
+        '</details><details class="practice-options"><summary>다른 기간 자동 편성</summary>'+on('autofill','기간 미리보기',`<div class="row">${field('from','시작일','type="date" required')}${field('until','종료일','type="date" required')}</div>`)+
+        '<div id="schedule-preview"></div></details>'+row('기타 시간·행사 추가',eventForm(all,true))+'<a class="inline" href="#/calendar">합주시간표 열기</a>',
       dues: `<ul class="admin-list">${dues.map(d=>`<li>${esc(d.month)} · ${esc(people.find(p=>p.id===d.person)?.name)} · ${d.amount.toLocaleString('ko-KR')}원 · ${d.paid?'납부':'미납'}</li>`).join('')}</ul>`+
         on('dues','회비 저장',select('person','회원',users)+field('month','귀속 월','type="month" required')+field('amount','금액','type="number" min="0" required')+
         '<label class="consent"><input name="paid" type="checkbox">납부 완료</label>'),
@@ -89,4 +125,4 @@ import { esc,button,field,select,checks,empty,hour } from './views.js';
     return administration(section,people,teams,panels);
   }
 
-export { adminView, memberTools, states };
+export { roomBoard,practiceWeek,adminView, memberTools, states };

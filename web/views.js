@@ -12,30 +12,34 @@
     const {settings:s,recruitment=[]}=info;
     return `<header class="mast public-mast"><a class="brand" href="#/">Snowdrop</a><nav aria-label="홈페이지"><a href="#about">소개</a><a href="#facts">기본정보</a><a href="#recruitment">팀 모집</a><a href="#location">오시는 길</a></nav><a class="inline" href="#/login">로그인</a></header>
       <main class="wrap landing" id="main">
-      <section id="about" class="hero"><div><h1>함께 연주하는<br>즐거움.</h1><p class="intro">${esc(s.about)}</p><div class="actions"><a class="primary" href="#/apply">회원가입 신청</a><a class="secondary" href="#recruitment">모집 중인 팀</a></div></div></section>
+      <section id="about" class="hero"><div><h1>수원에서, 퇴근 후<br>함께하는 합주.</h1><p class="intro">${esc(s.about)}</p><div class="actions"><a class="primary" href="#/apply">회원가입 신청</a><a class="secondary" href="#recruitment">모집 중인 팀</a></div></div></section>
       <section id="facts" class="landing-section"><div class="fact-copy"><h2>숫자로 보는 스노우드롭</h2><dl class="facts"><div><dt>함께하는 회원</dt><dd>${esc(s.publicMembers)}</dd></div><div><dt>밴드 팀</dt><dd>${esc(s.publicTeams)}</dd></div><div><dt>합주 공간</dt><dd>3개</dd></div></dl></div><figure class="fact-media"><img src="/daylight.webp" width="1200" height="800" fetchpriority="high" alt="창이 큰 합주실에서 기타와 드럼을 연주하는 밴드"></figure></section>
-      <section id="recruitment" class="landing-section"><h2>모집 중인 팀</h2>${recruitment.length?`<ul class="recruit-list">${recruitment.map(r=>`<li><div><strong>${esc(r.name)}</strong>${r.description?`<p>${esc(r.description)}</p>`:''}</div><div class="pills">${r.parts.map(x=>`<span>${esc(x)}</span>`).join('')}</div><a class="inline" href="#/apply/${r.id}">지원하기 →</a></li>`).join('')}</ul>`:empty('현재 공개된 모집 공고가 없습니다. 일반 회원으로 가입을 신청할 수 있습니다.')}</section>
-      <section id="location" class="landing-section"><h2>찾아오시는 길</h2><div class="location"><div><strong>${esc(s.location)}</strong><p>합주 공간 H · R · 2F</p></div>${s.siteMap?`<a class="secondary" href="${esc(s.siteMap)}" target="_blank" rel="noopener">길찾기 ↗</a>`:''}</div></section>
+      <section id="recruitment" class="landing-section"><h2>모집 중인 팀</h2>${recruitment.length?`<ul class="recruit-list">${recruitment.map(r=>`<li><div><strong>${esc(r.name)}</strong>${r.practice?.length?`<p>${r.practice.map(t=>['일','월','화','수','목','금','토'][t.weekday]+' '+hour(t.start)+(t.fixed_room?' · '+esc(t.fixed_room):'')).join(' / ')}</p>`:''}${r.description?`<p>${esc(r.description)}</p>`:''}</div><div class="pills">${r.parts.map(x=>`<span>${esc(x)}</span>`).join('')}</div><a class="inline" href="#/apply/${r.id}">지원하기 →</a></li>`).join('')}</ul>`:'<p class="empty">현재 공개된 팀 모집이 없습니다.</p><a class="secondary" href="#/apply">일반 가입 신청</a>'}</section>
+      <section id="location" class="landing-section"><h2>찾아오시는 길</h2><div class="location"><div><strong>${esc(s.location)}</strong><p>합주 공간 홀(H) · 룸(R) · 2F</p></div>${s.siteMap?`<a class="secondary" href="${esc(s.siteMap)}" target="_blank" rel="noopener">길찾기 ↗</a>`:''}</div></section>
       <section class="landing-section join"><h2>다음 합주, 함께할까요?</h2><p>가입 신청 후 운영진의 승인을 거쳐 활동할 수 있습니다.</p><div class="actions"><a class="primary" href="#/apply">회원가입 신청</a><a class="inline" href="#/login">회원 로그인</a></div></section>
       </main><footer class="wrap footer"><strong>Snowdrop</strong><span>수원 · 인계동</span></footer>`;
   }
   function publicForm(view,info,hire,ownerInvite=false) {
+    if(view==='recover') return `<header class="mast public-form-mast"><a class="brand" href="#/">Snowdrop</a></header><main class="form-page public-form"><h1>비밀번호 재설정</h1><p>내 정보에서 보관한 복구 코드를 입력하세요. 코드가 없으면 운영진에게 본인 확인 후 임시 코드 발급을 요청하세요.</p><form class="panel form" data-form="recover">${field('email','가입 이메일','type="email" autocomplete="username" required')}${field('code','복구 코드','autocomplete="off" maxlength="32" required')}${field('password','새 비밀번호','type="password" minlength="10" maxlength="128" autocomplete="new-password" required')}<button class="primary">비밀번호 변경</button></form><a class="inline" href="#/login">로그인으로 돌아가기</a></main>`;
     const login=view==='login';
     return `<header class="mast public-form-mast"><a class="brand" href="#/">Snowdrop</a><a href="#/" class="inline">홈페이지</a></header>
     <main class="form-page public-form">${heading(ownerInvite?'운영진 계정 활성화':login?'로그인':'회원가입 신청',ownerInvite?'초대받은 이메일 주소를 입력해 주세요.':hire?`${hire.name} 팀 지원`:'')}
     <form class="panel form" data-form="${login?'login':'apply'}">
     ${hire?`<input type="hidden" name="recruitment" value="${hire.id}">`:''}
+    ${login?'':'<h2>계정과 연락처</h2><p>이메일·비밀번호·이름·생년월일·연락처·거주지역은 필수입니다.</p>'}
     ${field('email','이메일','type="email" autocomplete="email" maxlength="254" required')}
     ${field('password','비밀번호',`type="password" autocomplete="${login?'current-password':'new-password'}" ${login?'':'minlength="10"'} maxlength="128" required`)}
     ${login?'':`${field('name','이름','autocomplete="name" maxlength="60" required')}
       <div class="row">${select('sex','성별',[['응답하지 않음','응답하지 않음'],['여성','여성'],['남성','남성'],['기타','기타']])}${field('birth','생년월일','type="date" required')}</div>
       ${field('phone','연락처','type="tel" autocomplete="tel" maxlength="24" required')}${field('region','거주지역','maxlength="80" placeholder="예: 수원 인계동" required')}
-      <fieldset><legend>지원 파트</legend>${checks('parts',hire?.parts??info.parts)}${field('otherPart','기타 악기','maxlength="120"')}</fieldset>
+      <h2>파트와 합주 가능 요일</h2><p>각 항목을 한 개 이상 선택해 주세요.</p>
+      <fieldset><legend>지원 파트</legend>${checks('parts',hire?.parts??info.parts)}<div data-conditional="otherPart" hidden>${field('otherPart','악기 이름','maxlength="120" disabled')}</div></fieldset>
       <fieldset><legend>활동 가능 요일</legend>${checks('days',info.days)}</fieldset>
-      <div class="row">${select('experience','밴드 활동 경험',[['no','없음'],['yes','있음']])}${select('years','활동 기간',[['1년 이내','1년 이내'],['1~3년','1~3년'],['3~5년','3~5년'],['5년 이상','5년 이상']])}</div>
-      <fieldset><legend>선호 음악 장르</legend>${checks('genres',info.genres)}${field('otherGenre','기타 장르','maxlength="80"')}</fieldset>
+      <h2>음악 경험과 취향</h2><div class="row">${select('experience','밴드 활동 경험',[['no','없음'],['yes','있음']])}<div data-conditional="years" hidden>${select('years','활동 기간',[['1년 이내','1년 이내'],['1~3년','1~3년'],['3~5년','3~5년'],['5년 이상','5년 이상']]).replace('<select ','<select disabled ')}</div></div>
+      <fieldset><legend>선호 음악 장르</legend>${checks('genres',info.genres)}<div data-conditional="otherGenre" hidden>${field('otherGenre','장르 이름','maxlength="80" disabled')}</div></fieldset>
       <label class="consent"><input name="consent" type="checkbox" required>가입 심사와 회원 관리를 위한 신청 정보 제공에 동의합니다.</label>`}
     <button class="primary" type="submit">${ownerInvite?'운영진 계정 활성화':login?'로그인':'가입 신청 보내기'}</button></form>
+    ${login&&!ownerInvite?'<a class="inline" href="#/recover">비밀번호를 잊으셨나요?</a>':''}
     <p><a class="inline" href="#/${login?'apply':'login'}">${login?'가입 신청하기':'이미 신청하셨나요? 로그인'}</a></p></main>`;
   }
   const navIcon = (to) => `<span class="nav-icon nav-${to}" aria-hidden="true"></span>`;
@@ -83,9 +87,15 @@
         <div id="pinned"></div><section id="feed-results" aria-label="게시글"></section><div id="next" class="page-sentinel"></div></section>
         ${write?`<dialog id="post-dialog" aria-labelledby="compose-title"><form data-form="post" data-value="${feed}">
           <header><h2 id="compose-title">글쓰기</h2>${button('닫기','close-composer')}</header>
+          <p class="post-destination">게시 위치 · <strong>${esc(c.name)} › ${esc(c.feeds.find(f=>f.id===feed)?.name)}</strong></p>
           <label class="field">게시글<textarea autofocus name="text" maxlength="3000" rows="4" placeholder="${esc(title)}에 공유할 이야기를 적어 주세요"></textarea></label>
           <label class="field">사진·동영상 첨부<input name="file" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm"></label>
           <p class="compose-error" role="alert"></p><button class="primary" type="submit">게시하기</button></form></dialog>`:''}`:'<section id="channel-content"></section>'}`;
+  }
+  function recoveryCodeForm(person='') {
+    return `<details class="panel padded"><summary>${person?'복구 코드 발급':'비밀번호 복구 코드'}</summary>
+      <p>${person?'가입 때 등록된 연락처로 본인을 확인한 뒤 15분 동안 유효한 코드를 전달하세요.':'복구 코드는 한 번만 표시됩니다. 새로 발급하면 이전 코드는 만료됩니다.'}</p>
+      <form class="form" data-form="issue-code" data-value="${esc(person)}">${field('password','내 현재 비밀번호','type="password" autocomplete="current-password" required')}<button class="secondary">새 코드 발급</button><output aria-live="polite"></output></form></details>`;
   }
   function rangeNav(mode,from,until,channel,mine) {
     return `<div class="actions calendar-nav">
@@ -109,4 +119,4 @@
   }
 
 
-export { esc, heading, button, field, select, checks, empty, hour, fmt, publicHome, publicForm, shell, media, feedPost, channelView, rangeNav, calendarGrid, pollView, songItem };
+export { recoveryCodeForm, esc, heading, button, field, select, checks, empty, hour, fmt, publicHome, publicForm, shell, media, feedPost, channelView, rangeNav, calendarGrid, pollView, songItem };

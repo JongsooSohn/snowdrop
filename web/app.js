@@ -191,7 +191,7 @@ import { adminView,memberTools,states } from './admin.js';
   function accountPage(user) {
     const form=`<form class="form" data-form="preferences">
       ${select('theme','화면 모드',[['system','시스템 설정 따르기'],['light','라이트'],['dark','다크']]).replace('value="'+user.settings.theme+'"','value="'+user.settings.theme+'" selected')}
-      ${select('channelTheme','채널 화면',[['light','항상 흰 배경'],['inherit','화면 모드 따르기']]).replace('value="'+(user.settings.channelTheme??'light')+'"','value="'+(user.settings.channelTheme??'light')+'" selected')}
+      ${select('channelTheme','채널 화면',[['light','항상 흰 배경'],['inherit','앱 설정 따르기']]).replace('value="'+(user.settings.channelTheme??'light')+'"','value="'+(user.settings.channelTheme??'light')+'" selected')}
       ${select('font','글자 크기',[['small','작게'],['normal','기본'],['large','크게'],['largest','아주 크게']]).replace('value="'+user.settings.font+'"','value="'+user.settings.font+'" selected')}
       <p class="panel padded">미리보기 · 이번 주 합주는 오후 8시입니다.</p><button class="primary">설정 저장</button></form>`;
     return `${heading(user.status==='pending'?'가입 승인 대기':'내 정보',user.name+' · '+(states[user.status]??''))}<div class="stack">${user.status==='pending'?'<p class="panel padded">가입 신청을 받았습니다. 운영진이 승인하면 메인 채널과 배정된 팀 채널을 이용할 수 있습니다.</p>':''}

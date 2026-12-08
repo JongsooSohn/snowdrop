@@ -133,7 +133,7 @@ try {
   assert.equal(await mobile.locator('body').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(22, 23, 29)');
   await mobile.getByRole('link',{name:'내 정보',exact:true}).click();
   await mobile.getByText('환경설정',{exact:true}).click();
-  await mobile.getByLabel('화면 모드').selectOption('light');
+  await mobile.getByRole('combobox',{name:/^화면 모드/}).selectOption('light');
   await mobile.getByLabel('글자 크기').selectOption('largest');
   await mobile.getByRole('button',{name:'설정 저장'}).click();
   assert.equal(await mobile.locator('html').getAttribute('data-theme'),'light');

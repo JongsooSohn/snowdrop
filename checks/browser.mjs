@@ -175,6 +175,7 @@ try {
   await mobile.getByRole('button',{name:'피드에 제안'}).click();
   const share=mobile.getByRole('dialog',{name:'피드에 곡 제안'});
   await share.getByLabel('게시할 피드').selectOption(String(feed));
+  await mobile.screenshot({path:shots+'/song-destination.png',animations:'disabled'});
   await share.getByRole('button',{name:'제안 게시'}).click();
   await mobile.waitForURL('**/#/channels/'+team+'/feed/'+feed);
   await mobile.getByText('이 곡을 합주곡으로 제안합니다.').waitFor();
@@ -192,12 +193,22 @@ try {
   await slot.getByLabel('합주 팀').selectOption(String(team));
   await slot.getByRole('button',{name:'합주 저장'}).click();
   await board.getByText('수동 일정').waitFor();
-  await post('/admin/template',{channel:team,weekday:2,start:1200,priority:0});
+  const {id:partner}=await post('/admin/channels',{name:'도파민즈',kind:'team'});
+  const {id:third}=await post('/admin/channels',{name:'모노그램',kind:'team'});
+  for(const [index,channel] of [team,partner,third].entries()){
+    await post('/admin/template',{channel,weekday:2,start:1200,priority:index});
+    if(index<2)await post('/admin/template',{channel,weekday:3,start:1200,priority:index});
+  }
   await staffMobile.getByRole('button',{name:'자동 채우기 미리보기'}).click();
-  await board.getByText('편성 예정',{exact:true}).waitFor();
+  await board.getByText('편성 예정',{exact:true}).first().waitFor();
+  const tuesday=board.locator('tbody').nth(1);
+  const wednesday=board.locator('tbody').nth(2);
+  assert.equal(await tuesday.locator('.proposed').count(),3);
+  assert.equal(await wednesday.locator('.proposed').count(),2);
+  assert.equal(await wednesday.locator('tr').nth(1).locator('td').last().locator('.proposed').count(),0);
   await staffMobile.screenshot({path:shots+'/admin-mobile.png',animations:'disabled'});
   await staffMobile.getByRole('button',{name:'편성 적용'}).click();
-  await board.getByText('자동 편성',{exact:true}).waitFor();
+  await board.getByText('자동 편성',{exact:true}).first().waitFor();
   assert.equal(await board.getByText('수동 일정').count(),1);
   await staffMobile.getByRole('button',{name:'다음 주'}).click();
   await board.getByRole('button',{name:/빈칸에 합주 추가/}).first().waitFor();

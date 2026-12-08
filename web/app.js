@@ -24,6 +24,7 @@ import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js'
   let practiceData;
   let weekPreview;
   let ownerInvite;
+  let afterLogin='';
   function readOwnerInvite() {
     const invite=/^#\/invite\/([a-f0-9]{64})$/.exec(location.hash);
     if (!invite) return;
@@ -219,7 +220,13 @@ import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js'
     const [name,id,tab,feed]=parts;
     if(!account.user && ['about','facts','recruitment','location'].includes(name)) return {name:'landing',anchor:name};
     if(['login','apply','recover'].includes(name)) return {name,id:Number(id)};
-    if(!account.user) return {name:'landing'};
+    if(!account.user){
+      if(['home','channels','calendar','songs','admin','archive','post','account'].includes(name)){
+        afterLogin=location.hash;
+        return {name:'login'};
+      }
+      return {name:'landing'};
+    }
     if(name==='home'&&account.user.status==='active') return {name:'home',tab:id||'feed',feed:Number(tab)};
     if(name==='post' && account.user.status==='active') return {name,id:Number(id)};
     if(name==='archive') return {name,id:Number(id)};
@@ -410,7 +417,8 @@ import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js'
       await send(mode==='login'?'/login':'/apply',b);
       ownerInvite=undefined;
       await syncSession();
-      location.hash=activating?'#/admin':account.user?.status==='active'?'#/home':'#/account';
+      location.hash=activating?'#/admin':account.user?.status==='active'?(afterLogin.startsWith('#/admin')&&account.user.role!=='admin'?'#/home':afterLogin||'#/home'):'#/account';
+      afterLogin='';
       if (activating) notify('운영진 계정을 활성화했습니다.');
       else if(mode==='apply') notify('가입 신청을 보냈습니다. 운영진 승인 후 활동할 수 있습니다.');
       await refresh();
@@ -477,7 +485,7 @@ import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js'
     else if(mode==='autofill'){
       const version=renderVersion;
       const result=await send('/admin/autofill',b);
-      if(version!==renderVersion)return;
+      if(version!==renderVersion||form.elements.from.value!==b.from||form.elements.until.value!==b.until)return;
       schedulePreview={...b,signature:result.signature};
       byId('schedule-preview').innerHTML=`<p>${result.entries.length}개 일정 추가 예정</p><ul class="admin-list">
         ${result.entries.map(r=>`<li>${esc(r.day)} · ${esc(r.title)} · ${hour(r.start)} · ${esc(r.room)}</li>`).join('')}

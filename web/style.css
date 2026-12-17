@@ -469,7 +469,6 @@ button:not([disabled]):active,a.primary:active{transform:scale(.96)}
 /* Channel reading and writing */
 .profile-link {display:inline-flex;align-items:center;gap:.55rem;min-height:2.75rem;padding:.3rem .7rem;border:1px solid var(--line);border-radius:2rem;font-weight:620;font-size:.9rem;max-width:52%}
 .profile-link span:last-child {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.channel-page .member-content {max-width:45rem;width:100%;margin-inline:auto;padding-top:clamp(1.2rem,4vw,3.3rem)}
 .channel-title {display:flex;align-items:center;justify-content:space-between;gap:.7rem;flex-wrap:wrap}
 .channel-title h1 {font-size:clamp(1.8rem,4vw,2.7rem);font-weight:740;line-height:1.12;letter-spacing:-.055em}
 .channel-actions,.timeline-tools,.timeline-tools > div {display:flex;flex-wrap:wrap;align-items:center;gap:.6rem}
@@ -513,8 +512,6 @@ button:not([disabled]):active,a.primary:active{transform:scale(.96)}
 .channel-page #channel-content {padding-top:1rem}
 @media(max-width:48rem) {
   .member-dock {grid-template-columns:repeat(4,minmax(0,1fr))}
-  .channel-page.wrap {width:calc(100% - 2rem)}
-  .channel-page .member-content {padding-top:1.25rem}
   .channel-page .stream-tabs {gap:.15rem;margin-top:.8rem;padding-bottom:.65rem}
   .channel-page .stream-tabs a {padding-inline:.65rem}
   .channel-actions {gap:.35rem}
@@ -581,7 +578,6 @@ button:not([disabled]):active,a.primary:active{transform:scale(.96)}
 .landing .landing-section h2 {border:0;padding-left:0;letter-spacing:-.045em}
 .landing .recruit-list li {padding-block:1.1rem}
 .landing .recruit-list,.landing .hero .intro {font-size:.9375rem;line-height:1.65}
-.channel-page .member-content {max-width:40rem}
 .channel-page .stream-tabs {gap:1.2rem;border-bottom:1px solid var(--line);padding:0;margin-top:.7rem}
 .channel-page .stream-tabs a,.channel-page .stream-tabs a[aria-current=page] {border-radius:0;border:0;border-bottom:3px solid transparent;background:transparent;color:var(--muted);padding:.5rem .12rem;font-size:.9375rem;font-weight:650}
 .channel-page .stream-tabs a[aria-current=page] {color:var(--ink);border-color:var(--accent)}
@@ -695,8 +691,6 @@ html:has(.photo-viewer[open]) {overflow:hidden;overscroll-behavior:none}
   .photo-viewer .photo-handle {height:1.6rem}
 }
 @media(max-width:48rem){
-  .channel-page.wrap {width:calc(100% - 1.5rem)}
-  .channel-page .member-content {padding-top:1rem}
   .channel-page .stream-tabs {gap:1rem}
   .timeline .post {padding:.95rem;border-radius:.95rem}
   .post-album.is-multiple > * {flex-basis:min(64%,11.25rem);width:min(64%,11.25rem)}
@@ -749,10 +743,27 @@ html:has(.photo-viewer[open]) {overflow:hidden;overscroll-behavior:none}
 .timeline-tools h2 {font-size:1.12rem;overflow-wrap:anywhere}
 .channel-page .stream-tabs .manage-gear {margin-inline-start:auto;min-width:2.75rem}
 .post-source {margin-inline-start:.5rem;font-weight:500;color:var(--muted)}
-.chat-pane {margin-block:1rem}
+/* Keep the composer in view. Only the message history takes the remaining space. */
+.chat-screen {
+  display:grid;grid-template-rows:minmax(0,1fr);
+  height:100vh;height:var(--chat-height,100dvh);container:chat-screen / size;
+}
+@media (width < 600px) {
+  .chat-screen {grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+}
+.chat-screen .member-layout {min-height:0;align-self:stretch}
+.chat-screen .member-layout .member-content {
+  display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);
+  height:100%;padding-bottom:max(.75rem,env(safe-area-inset-bottom));
+}
+.chat-pane {
+  grid-row:2;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;
+  min-height:0;margin-top:.6rem;
+}
+.chat-pane #feed-switch {width:auto;max-width:55%}
 .chat-pane>header {display:flex;align-items:center;justify-content:space-between;gap:.65rem;margin-bottom:.65rem}
 .chat-pane h2 {font-size:1.1rem;margin:0}
-.chat-scroll {background:var(--soft);border-radius:1.1rem 1.1rem 0 0;padding:1rem .8rem;height:clamp(12rem,52dvh,32rem);overflow-y:auto;overscroll-behavior-y:contain;overflow-anchor:none}
+.chat-scroll {grid-row:2;background:var(--soft);border-radius:1.1rem 1.1rem 0 0;padding:1rem .8rem;min-height:0;overflow-y:auto;overscroll-behavior-y:contain;overflow-anchor:none}
 #chat-log>.empty {text-align:center;background:transparent;border:0;color:var(--muted);margin:2rem auto}
 .chat-message {display:flex;gap:.45rem;margin:.75rem 0;align-items:flex-start;overflow-wrap:anywhere}
 .chat-message.outgoing {justify-content:flex-end}
@@ -771,7 +782,7 @@ html:has(.photo-viewer[open]) {overflow:hidden;overscroll-behavior:none}
 .chat-message footer small {font-size:inherit}
 .chat-file {display:flex;align-items:center;gap:.5rem;padding:.6rem;border-radius:.55rem;background:var(--soft);color:var(--ink);overflow-wrap:anywhere;text-decoration:underline}
 .chat-file span {font-weight:bold}
-.chat-form {background:var(--soft);padding:.5rem;border-radius:0 0 1rem 1rem;display:grid;gap:.35rem}
+.chat-form {grid-row:3;background:var(--soft);padding:.5rem;border-radius:0 0 1rem 1rem;display:grid;grid-template-columns:minmax(0,1fr);gap:.35rem}
 .chat-form [hidden],.chat-form input[hidden],.chat-form .compose-error:empty {display:none}
 .chat-compose-row {position:relative;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:end;gap:.35rem}
 .chat-plus,.feed-toggle,.chat-submit {min-width:2.75rem;min-height:2.75rem}
@@ -779,7 +790,7 @@ html:has(.photo-viewer[open]) {overflow:hidden;overscroll-behavior:none}
 .chat-plus[aria-expanded=true] {background:var(--tint);color:var(--accent)}
 .chat-entry {display:flex;align-items:end;min-width:0;background:var(--panel);border-radius:1.25rem;box-shadow:inset 0 0 0 1px var(--line);padding-inline-start:.7rem}
 .chat-entry:focus-within {box-shadow:inset 0 0 0 1.5px var(--accent)}
-.chat-entry textarea {flex:1;min-width:0;width:100%;min-height:2.75rem;max-height:7rem;field-sizing:content;resize:none;border:0;background:transparent;color:var(--ink);padding:.65rem 0;outline:none;font:inherit;line-height:1.45}
+.chat-entry textarea {flex:1;min-width:0;width:100%;min-height:2.75rem;max-height:7rem;field-sizing:content;resize:none;border:0;background:transparent;color:var(--ink);padding:.65rem 0;outline:none;font:inherit;font-size:max(16px,1em);line-height:1.45}
 .feed-toggle {display:grid;place-items:center;position:relative;cursor:pointer}
 .feed-toggle input {position:absolute;inset:0;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}
 .feed-toggle span {display:grid;place-items:center;width:2rem;height:2rem;border-radius:50%;background:var(--soft);color:var(--muted);pointer-events:none}
@@ -789,7 +800,7 @@ html:has(.photo-viewer[open]) {overflow:hidden;overscroll-behavior:none}
 .chat-audience strong {font-weight:650}
 .attach-choices,.emoji-picker {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.3rem}
 .chat-tools {position:absolute;z-index:3;inset-inline:0;bottom:calc(100% + .3rem);overflow:hidden;border-radius:1rem;pointer-events:none}
-.chat-tool-sheet {pointer-events:auto;padding:.7rem;background:var(--soft);border:1px solid var(--line);border-radius:inherit;max-height:min(40dvh,19rem);overflow-y:auto;overscroll-behavior:contain;transform:translateY(0);opacity:1;transition:transform 285ms cubic-bezier(.16,1,.3,1),opacity 165ms ease-out}
+.chat-tool-sheet {pointer-events:auto;padding:.7rem;background:var(--soft);border:1px solid var(--line);border-radius:inherit;max-height:min(40dvh,19rem);max-height:min(44cqh,19rem);overflow-y:auto;overscroll-behavior:contain;transform:translateY(0);opacity:1;transition:transform 285ms cubic-bezier(.16,1,.3,1),opacity 165ms ease-out}
 .chat-tools[inert] .chat-tool-sheet {pointer-events:none;transform:translateY(101%);opacity:0;transition:transform 165ms cubic-bezier(.55,.06,.8,.4),opacity 140ms ease-in}
 .chat-tool-sheet>small {display:block;margin-top:.45rem;color:var(--muted)}
 .attach-choices button,.emoji-picker button {border:0;background:var(--panel);color:var(--ink);border-radius:.75rem;min-height:2.75rem}
@@ -858,7 +869,7 @@ html:has(.photo-viewer[open]) {overflow:hidden;overscroll-behavior:none}
   .member-shell .member-content {padding-block:1.4rem 3rem}
   .member-shell .mast.member-mast {
     position:sticky;top:0;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;
-    min-width:0;max-height:100vh;max-height:100dvh;gap:1.1rem;padding:1.4rem 0 1rem;background:transparent;
+    min-width:0;max-height:100vh;max-height:var(--chat-height,100dvh);gap:1.1rem;padding:1.4rem 0 1rem;background:transparent;
   }
   .member-mast .brand {flex:none;align-self:flex-start;padding-inline:.65rem;line-height:1.3;font-size:clamp(1.6rem,2.35vw,2rem)}
   .member-shell .member-mast .site-menu {min-height:0;max-width:none;margin:0;display:flex;flex-direction:column}
@@ -895,4 +906,26 @@ html:has(.photo-viewer[open]) {overflow:hidden;overscroll-behavior:none}
   .member-shell .calendar-grid {grid-template-columns:1fr}
   .member-shell .calendar-day {min-height:auto}
   .member-shell .calendar-day:has(>h3:only-child) {display:none}
+}
+
+/* Compact the chat when a keyboard or a short window leaves little room. */
+@container chat-screen (max-height: 520px) {
+  .chat-screen .member-layout .member-content {padding-block:.25rem max(.35rem,env(safe-area-inset-bottom))}
+  .channel-page .stream-tabs,.chat-pane {margin-block:0}
+  .chat-pane>header {margin-block:.25rem}
+  .chat-pane h2 {font-size:.95rem}
+  .chat-scroll {padding-block:.4rem}
+  .chat-form {padding-block:.3rem;gap:.15rem}
+  .chat-entry textarea {max-height:max(2.75rem,14cqh)}
+  .chat-form .upload-preview li {flex-basis:2.75rem}
+  .chat-form .upload-preview :is(img,li>span) {width:2.75rem}
+  .chat-form .upload-preview small {display:none}
+}
+@container chat-screen (max-height: 360px) {
+  .chat-pane>header:not(:has(select)) {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  .chat-screen .chat-audience {font-size:.72rem}
+}
+@container chat-screen (max-height: 285px) {
+  .chat-screen:has(.chat-form:focus-within) .stream-tabs {display:none}
+  .chat-screen:has(.chat-form:focus-within) .member-layout .member-content {grid-template-rows:0 minmax(0,1fr)}
 }

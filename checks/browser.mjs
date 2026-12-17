@@ -118,7 +118,24 @@ try {
   await topPost.locator('.comment-preview').getByText('합주에서 만나요!',{exact:false}).waitFor();
   assert.equal(await mobile.locator('.member-dock,.channel-title').count(),0);
   await mobile.getByRole('link',{name:'채팅',exact:true}).click();
+  async function checkChatFit(page){
+    await page.waitForFunction(()=>{
+      const bottom=document.querySelector('.chat-form')?.getBoundingClientRect().bottom;
+      return bottom<=visualViewport.height && visualViewport.height-bottom<26;
+    },null,{timeout:5000});
+    const history=await page.locator('.chat-scroll').boundingBox();
+    const composer=await page.locator('.chat-form').boundingBox();
+    assert.ok(history.height>70 && Math.abs(history.y+history.height-composer.y)<1);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollHeight<=innerHeight+1),'Only chat history should scroll');
+    return history.height;
+  }
   const dialog=mobile.locator('form[data-form="chat"]');
+  const phoneHeight=await checkChatFit(mobile);
+  await dialog.getByLabel('메시지',{exact:true}).focus();
+  await mobile.setViewportSize({width:390,height:430});
+  assert.ok(await checkChatFit(mobile)<phoneHeight-300);
+  await mobile.setViewportSize({width:390,height:844});
+  await checkChatFit(mobile);
   await dialog.getByRole('button',{name:'전송'}).click();
   await dialog.getByText('내용을 입력하거나 첨부 파일을 선택해 주세요.').waitFor();
   await dialog.getByLabel('메시지').fill('다음 주 선곡 의견을 받습니다.');
@@ -330,6 +347,25 @@ try {
   await checkRail(wide);
   assert.ok((await primary.boundingBox()).y<125);
   await wide.screenshot({path:shots+'/team-tablet.png',animations:'disabled'});
+  // Compare rendered content edges with the member timetable, including wide screens.
+  for(const width of [768,1366]){
+    await wide.setViewportSize({width,height:900});
+    await primary.getByRole('link',{name:'합주 시간표',exact:true}).click();
+    await wide.locator('#calendar .calendar-nav').waitFor();
+    const schedule=await wide.locator('#calendar').boundingBox();
+    await wide.goto(origin+'/#/channels/'+team);
+    const tabs=wide.getByRole('navigation',{name:'채널 메뉴'});
+    for(const [label,selector] of [['피드','.timeline'],['갤러리','#gallery'],['팀 일정','#channel-content .calendar-grid'],['투표','#channel-content>.stack'],['채팅','.chat-pane']]){
+      await tabs.getByRole('link',{name:label,exact:true}).click();
+      if(label==='갤러리')await wide.locator('#gallery .gallery-item').first().waitFor();
+      const box=await wide.locator(selector).boundingBox();
+      assert.ok(Math.abs(box.x-schedule.x)<1 && Math.abs(box.width-schedule.width)<1,label+' edges at '+width);
+    }
+    const initialHeight=await checkChatFit(wide);
+    await wide.setViewportSize({width,height:1180});
+    assert.ok(Math.abs(await checkChatFit(wide)-initialHeight-280)<2);
+  }
+  await wide.setViewportSize({width:768,height:1024});
   await primary.getByRole('link',{name:'전체 피드'}).click();
   await wide.getByRole('heading',{name:'전체 피드'}).waitFor();
   await wide.getByRole('link',{name:'채팅',exact:true}).click();
@@ -343,6 +379,7 @@ try {
   await checkRail(wide);
   await wide.setViewportSize({width:390,height:844});
   await primary.waitFor({state:'hidden'});
+  await checkChatFit(wide);
   assert.equal(await draft.inputValue(),'회전해도 남아야 하는 메시지');
   await wide.close();
   await mobile.locator('#next').scrollIntoViewIfNeeded();

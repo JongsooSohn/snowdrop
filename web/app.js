@@ -258,11 +258,38 @@ import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js'
     if(['calendar','channels'].includes(name)) return {name};
     return {name:'home'};
   }
-  let chatTimer,updateChat;
+  let chatTimer,updateChat,releaseChatLayout;
+  function fitChat(scroll,log){
+    const shell=scroll.closest('.member-shell'), viewport=window.visualViewport;
+    shell.classList.add('chat-screen');
+    // Mobile keyboards can resize only the visual viewport. Leave pinch zoom alone.
+    function fit(){
+      if(!viewport||Math.abs(viewport.scale-1)>.01)return;
+      shell.style.setProperty('--chat-height',Math.floor(viewport.height)+'px');
+    }
+    fit();
+    viewport?.addEventListener('resize',fit);
+    let follow=true;
+    function track(){
+      follow=scroll.scrollHeight-scroll.scrollTop-scroll.clientHeight<80;
+    }
+    scroll.addEventListener('scroll',track,{passive:true});
+    const resize=new ResizeObserver(()=>{
+      if(follow)scroll.scrollTop=scroll.scrollHeight;
+    });
+    // Cover composer growth, delayed image decoding and changes to pending uploads.
+    for(const element of [scroll,log,byId('album-outbox')])resize.observe(element);
+    return ()=>{
+      resize.disconnect();
+      scroll.removeEventListener('scroll',track);
+      viewport?.removeEventListener('resize',fit);
+    };
+  }
   window.addEventListener('album-published',()=>{if(updateChat)void updateChat(true).catch(failView);});
   async function openChat(feed,token){
     paintAlbumJobs();
     const path='/chat/'+feed, log=byId('chat-log'), older=byId('older-chat'), scroll=log.parentElement;
+    releaseChatLayout=fitChat(scroll,log);
     let newest=0,before=null,inFlight=null;
     const active=()=>token===renderVersion&&log.isConnected;
     const initial=await page(path,{ttl:0});
@@ -305,6 +332,7 @@ import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js'
   async function render() {
     if(root.querySelector('[data-form="preferences"][data-preview]'))settingsOf(account.user);
     clearInterval(chatTimer);updateChat=null;
+    releaseChatLayout?.();releaseChatLayout=null;
     const token=++renderVersion;
     clearAttachments();
     unmountFinder?.();unmountFinder=null;

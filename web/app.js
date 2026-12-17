@@ -289,10 +289,31 @@ import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js'
     };
   }
   window.addEventListener('album-published',()=>{if(updateChat)void updateChat(true).catch(failView);});
+  function bindChatKeys(form){
+    const input=form.elements.text;
+    let shiftEnter=false;
+    function sendOnEnter(event){
+      if(event.defaultPrevented||!event.cancelable||event.isComposing||shiftEnter)return;
+      event.preventDefault();
+      if(!event.repeat&&!form.dataset.sending)form.requestSubmit(form.querySelector('.chat-submit'));
+    }
+    input.addEventListener('keydown',event=>{
+      shiftEnter=event.key==='Enter'&&event.shiftKey;
+      // Some IMEs report 229 even when isComposing has already become false.
+      if(event.key==='Enter'&&event.keyCode!==229)sendOnEnter(event);
+    });
+    input.addEventListener('keyup',()=>{shiftEnter=false;});
+    input.addEventListener('blur',()=>{shiftEnter=false;});
+    // Some on-screen keyboards only emit beforeinput for their return key.
+    input.addEventListener('beforeinput',event=>{
+      if(event.inputType==='insertLineBreak'||event.inputType==='insertParagraph')sendOnEnter(event);
+    });
+  }
   async function openChat(feed,token){
     paintAlbumJobs();
     const path='/chat/'+feed, log=byId('chat-log'), older=byId('older-chat'), scroll=log.parentElement;
     releaseChatLayout=fitChat(scroll,log);
+    bindChatKeys(root.querySelector('form[data-form="chat"]'));
     let newest=0,before=null,inFlight=null;
     const active=()=>token===renderVersion&&log.isConnected;
     const initial=await page(path,{ttl:0});
@@ -778,8 +799,11 @@ import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js'
     const control=event.submitter;
     if(target.dataset.sending)return;
     target.dataset.sending='1';
-    const chatControls=target.dataset.form==='chat'?[...target.elements].filter(el=>!el.disabled):[];
+    const chatInput=target.dataset.form==='chat'?target.elements.text:null;
+    const chatControls=chatInput?[...target.elements].filter(el=>!el.disabled&&el!==chatInput):[];
     const pending=submit(target);
+    // Keep keyboard focus in the composer while protecting the pending message.
+    if(chatInput)chatInput.readOnly=true;
     for(const input of chatControls)input.disabled=true;
     if(control) control.disabled=true;
     void pending.catch(async error=>{
@@ -796,6 +820,7 @@ import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js'
       else failView(error);
     }).finally(()=>{
       delete target.dataset.sending;
+      if(chatInput)chatInput.readOnly=false;
       for(const input of chatControls)input.disabled=false;
       if(control)control.disabled=false;
     });

@@ -191,9 +191,23 @@ try {
   await mobile.locator('#album-outbox progress').waitFor();
   await mobile.getByRole('button',{name:'전송 취소'}).waitFor();
   await sharingHint.waitFor({state:'hidden'});
-  await dialog.getByLabel('메시지',{exact:true}).fill('사진 업로드 중에도 대화합니다');
-  await dialog.getByRole('button',{name:'전송'}).click();
-  await mobile.locator('#chat-log .outgoing').filter({hasText:'사진 업로드 중에도 대화합니다'}).waitFor();
+  const chatInput=dialog.getByLabel('메시지',{exact:true});
+  await chatInput.fill('사진 업로드 중에도 대화합니다');
+  for(const flags of [{isComposing:true},{keyCode:229},{repeat:true}]){
+    await chatInput.evaluate((el,flags)=>el.dispatchEvent(new KeyboardEvent('keydown',{
+      key:'Enter',code:'Enter',bubbles:true,cancelable:true,...flags
+    })),flags);
+  }
+  await chatInput.press('Shift+Enter');
+  await chatInput.pressSequentially('OK');
+  const multiline='사진 업로드 중에도 대화합니다\nOK';
+  assert.equal(await chatInput.inputValue(),multiline);
+  await chatInput.press('Enter');
+  const sentText=mobile.locator('#chat-log .outgoing .chat-bubble p').filter({hasText:'사진 업로드 중에도 대화합니다'});
+  await sentText.waitFor();
+  assert.equal(await sentText.textContent(),multiline);
+  await mobile.waitForFunction(()=>!document.querySelector('.chat-entry textarea').readOnly);
+  assert.ok(await chatInput.evaluate(el=>document.activeElement===el && el.value===''));
   await mobile.reload();
   await mobile.locator('#album-outbox progress').waitFor();
   releaseParts();
@@ -233,7 +247,10 @@ try {
   await pick('파일',{name:'합주.txt',mimeType:'text/plain',buffer:fileBytes});
   const gif=Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==','base64');
   await pick('사진·동영상',{name:'무대.gif',mimeType:'image/gif',buffer:gif});
-  await dialog.getByRole('button',{name:'전송'}).click();
+  await chatInput.focus();
+  await chatInput.evaluate(el=>el.dispatchEvent(new InputEvent('beforeinput',{
+    inputType:'insertLineBreak',bubbles:true,cancelable:true
+  })));
   const mixed=mobile.locator('#chat-log .outgoing').filter({hasText:'합주 자료🎸'});
   await mixed.getByRole('img',{name:'무대.gif'}).waitFor();
   const fileUrl=await mixed.getByRole('link',{name:/합주.txt/}).getAttribute('href');

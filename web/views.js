@@ -132,7 +132,7 @@
             <small>사진 최대 100장 · 장당 64MB<br>파일·동영상 포함 시 최대 10개 · 합계 12MB</small>
             <div id="emoji-picker" class="emoji-picker" hidden>${[['🎸','기타'],['🥁','드럼'],['🎤','마이크'],['🎵','음표'],['👏','박수'],['👍','좋아요'],['😊','미소'],['💚','초록 하트'],['🔥','불꽃'],['🎉','축하'],['🙌','환호'],['🤘','록']].map(([emoji,label])=>`<button type="button" data-action="insert-emoji" data-value="${emoji}" aria-label="${label}">${emoji}</button>`).join('')}</div>
           </div></div>
-            <div class="chat-entry"><textarea name="text" aria-label="메시지" rows="1" maxlength="3000" placeholder="메시지 입력"></textarea>
+            <div class="chat-entry"><textarea name="text" aria-label="메시지" enterkeyhint="send" rows="1" maxlength="3000" placeholder="메시지 입력"></textarea>
             <label class="feed-toggle" title="피드로 보내기"><input type="checkbox" name="shared" aria-label="피드로 보내기" aria-describedby="audience"><span aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 18V6m-6 6 6-6 6 6"/></svg></span></label></div>
             <button class="primary chat-submit" type="submit">전송</button>
           </div><small class="chat-audience" id="audience" aria-live="polite">${c.kind==='main'?'전체 회원':esc(c.name)} <span class="chat-only">채팅</span><strong class="also-share sharing-hint">채팅과 피드에 공유</strong><span class="album-scope"> · 사진·영상은 ${c.kind==='main'?'전체':esc(c.name)} 갤러리에 저장</span></small>

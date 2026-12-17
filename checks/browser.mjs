@@ -397,7 +397,7 @@ try {
     }
   }
   await checkRail(wide);
-  await checkFeedPhotoScale(.6);
+  await checkFeedPhotoScale(.36);
   await wide.screenshot({path:shots+'/team-desktop.png',animations:'disabled'});
   const wideAlbum=wide.locator('#post-'+postId);
   await wideAlbum.getByRole('button',{name:'합주실.webp 크게 보기'}).click();
@@ -487,7 +487,25 @@ try {
   assert.equal(setPortrait.height,setLandscape.height);
   assert.equal(setPortrait.width,setLandscape.width);
   assert.equal(setLandscape.fit,'cover');
-  console.log('Photo sizes verified: 1080 long edge, 3:4 portrait and shared carousel framing.');
+  await mobile.setViewportSize({width:1366,height:900});
+  const desktopLandscape=await thumbnail('가로 합주 사진');
+  for(const name of ['합주 기록','묶음 세로','묶음 가로','가로 합주 사진']){
+    const frame=await thumbnail(name);
+    assert.ok(Math.abs(frame.height-desktopLandscape.height)<=1,name+' shares the desktop height');
+    if(name==='합주 기록'||name==='묶음 세로'){
+      assert.equal(frame.width,frame.height);
+      assert.equal(frame.position,'50% 0%');
+      assert.equal(frame.fit,'cover');
+    }else assert.ok(Math.abs(frame.width-frame.height*1.5)<=1);
+    const offset=await mobile.getByRole('img',{name,exact:true}).evaluate(img=>{
+      const rail=img.closest('.post-album');
+      const text=rail.closest('article').querySelector('.post-text');
+      return rail.getBoundingClientRect().left-text.getBoundingClientRect().left;
+    });
+    assert.ok(Math.abs(offset)<1,name+' aligns with the text');
+  }
+  await mobile.setViewportSize({width:390,height:844});
+  console.log('Photo sizes verified: desktop top-aligned squares and landscapes, mobile shared frames.');
   await mobile.getByRole('link',{name:'동호회 일정',exact:true}).waitFor();
   await mobile.locator('.site-menu .menu-trigger').click();
   const menu=mobile.getByRole('navigation',{name:'주 메뉴'});

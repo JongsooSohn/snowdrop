@@ -609,14 +609,22 @@ button:not([disabled]):active,a.primary:active{transform:scale(.96)}
 .post-album.is-multiple > * {flex:0 0 min(62%,13rem);width:min(62%,13rem);aspect-ratio:1;align-self:start;scroll-snap-align:start;border-radius:.65rem}
 .post .post-album.is-multiple .photo-open img,.post .post-album.is-multiple video {height:100%;object-fit:cover;max-height:none}
 .post-album.is-multiple video {max-width:min(62%,13rem)}
-/* A single frame per set. Keep the original aspect in the full-screen viewer. */
-.post .photo-set {
-  --photo-width:min(100%,var(--frame-width,1080px),max(320px,calc(78svh * var(--frame-ratio,1))));
-  width:var(--photo-width);margin-inline:auto
-}
+/* Feed thumbnails start at the text edge. Other surfaces keep their own alignment. */
+.post .photo-set {width:min(100%,var(--frame-width,1080px),max(320px,calc(78svh * var(--frame-ratio,1))));margin-inline:auto}
+.timeline .post .photo-set {margin-inline:0}
 @media (min-width:1100px) {
-  /* Scale the resolved frame so portrait and landscape heights both shrink by 40%. */
-  .timeline .post .photo-set {width:calc(var(--photo-width) * .6)}
+  /* The 3:2 reference height is 2/3 × .6 × .6 of the available width.
+     Reserve one slide for the widest supported ratio without stretching portraits. */
+  .timeline .post .photo-set {
+    --thumb-height:calc(min(100%,1080px,max(320px,117svh)) * .24);
+    --widest:1.91;
+    width:calc(var(--thumb-height) * var(--widest));
+  }
+  .timeline .post .photo-set > .photo-open {
+    --slide-width:calc(100% * var(--thumb-ratio,1.5) / var(--widest));
+    width:var(--slide-width);flex-basis:var(--slide-width);aspect-ratio:var(--thumb-ratio,1.5);
+    margin-inline-end:calc(100% - var(--slide-width));
+  }
 }
 .photo-set.is-multiple {scroll-snap-type:x mandatory}
 .post-album.photo-set > :is(.photo-open,img.post-media) {

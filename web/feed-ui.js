@@ -61,13 +61,15 @@ export function bindAlbumGestures(root){
   let drag=null;
   let suppressClick=null;
 
-  // Only the first photo sets the frame, even when later slides load first.
+  // Desktop feed thumbnails use each photo's ratio. The shared mobile frame
+  // still comes from the first photo, regardless of loading order.
   root.addEventListener('load',event=>{
     const img=event.target;
     if(!img.matches?.('.photo-set img.post-media')||!img.naturalHeight)return;
     const rail=img.closest('.photo-set');
-    if(rail.querySelector('img')!==img)return;
     const ratio=Math.min(1.91,Math.max(3/4,img.naturalWidth/img.naturalHeight));
+    img.closest('.photo-open')?.style.setProperty('--thumb-ratio',Math.max(1,ratio));
+    if(rail.querySelector('img')!==img)return;
     rail.style.setProperty('--frame-ratio',ratio);
     const width=Math.max(320,Math.min(img.naturalWidth,1080,1080*ratio));
     rail.style.setProperty('--frame-width',width+'px');

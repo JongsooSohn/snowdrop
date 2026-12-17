@@ -50,7 +50,7 @@ import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js'
     let saved={};
     try { saved=JSON.parse(localStorage.getItem('snowdrop-appearance')??'{}'); } catch {}
     const settings=user?.settings??saved;
-    document.documentElement.dataset.theme=settings.theme??'system';
+    document.documentElement.dataset.theme=settings.theme??'light';
     document.documentElement.dataset.size=settings.font??'normal';
     if(user) try {localStorage.setItem('snowdrop-appearance',JSON.stringify(settings));} catch {}
   }
@@ -61,7 +61,7 @@ import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js'
     account=current;
     void setAlbumUser(current.user?.status==='active'?current.user.id:null);
     await setCacheScope(current.user);
-    settingsOf(current.user);
+    if(changed||!root.querySelector('[data-form="preferences"][data-preview]'))settingsOf(current.user);
     if(changed&&refresh) await render();
     if(changed && current.archives.length) {
       void (async()=>{
@@ -196,17 +196,26 @@ import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js'
   function menuList(channels) {
     return `<div class="stack">${channels.map(c=>`<a class="panel padded" href="#/channels/${c.id}"><h3>${esc(c.name)}</h3><p>${c.kind==='main'?'스노우드롭 전체':c.kind==='team'?'팀 채널':'채널'}</p></a>`).join('')}</div>`;
   }
+  const themes=[
+    ['light','화이트'],['dark','차콜'],['sky','스카이'],
+    ['sand','샌드'],['rose','로즈'],['system','시스템']
+  ];
   function accountPage(user) {
     const form=`<form class="form" data-form="preferences">
-      ${select('theme','화면 모드',[['system','시스템 설정 따르기'],['light','라이트'],['dark','다크']]).replace('value="'+user.settings.theme+'"','value="'+user.settings.theme+'" selected')}
+      <fieldset class="theme-options"><legend>화면 테마</legend><div class="theme-grid">
+        ${themes.map(([value,label])=>`<label class="theme-choice">
+          <span class="theme-sample" data-theme="${value}" aria-hidden="true"></span>${label}
+          <input type="radio" name="theme" value="${value}" ${(user.settings.theme??'light')===value?'checked':''}>
+        </label>`).join('')}
+      </div></fieldset>
       ${select('font','글자 크기',[['small','작게'],['normal','기본'],['large','크게'],['largest','아주 크게']]).replace('value="'+user.settings.font+'"','value="'+user.settings.font+'" selected')}
-      <p class="panel padded">미리보기 · 이번 주 합주는 오후 8시입니다.</p><button class="primary">설정 저장</button><output aria-live="polite"></output></form>`;
+      <p class="panel padded theme-example">미리보기 · 이번 주 합주는 오후 8시입니다.</p><button class="primary">설정 저장</button><output aria-live="polite"></output></form>`;
     return `${heading(user.status==='pending'?'가입 승인 대기':'내 정보',user.name+' · '+(states[user.status]??''))}<div class="stack">${user.status==='pending'?'<p class="panel padded">가입 신청을 받았습니다. 운영진이 승인하면 메인 채널과 배정된 팀 채널을 이용할 수 있습니다.</p>':''}
-      <details class="panel padded" open><summary>보관함</summary>
+      <details class="panel padded"><summary>환경설정</summary>${form}</details>
+      <details class="panel padded" ${account.archives.length?'open':''}><summary>보관함</summary>
         ${account.archives.map(a=>`<p><a class="inline" href="#/archive/${a.id}">${esc(a.name)} · ${esc(fmt(a.frozen))}</a></p>`).join('')||empty('보관한 채널 기록이 없습니다.')}
         <form class="form" data-form="restore">${field('backup','기록 백업 복원','type="file" accept=".json,application/json" multiple required')}<button class="secondary">백업 열기</button></form>
       </details>
-      <details class="panel padded"><summary>환경설정</summary>${form}</details>
       <details class="panel padded"><summary>회비 납부</summary><p>온라인 납부 준비 중</p><div id="dues"></div></details>
       ${user.role==='admin'&&user.status==='active'?'<a class="secondary" href="#/admin">운영진 화면 열기</a>':''}
       ${recoveryCodeForm()}
@@ -285,6 +294,7 @@ import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js'
     chatTimer=setInterval(()=>{if(!document.hidden)void updateChat?.().catch(failView);},5000);
   }
   async function render() {
+    if(root.querySelector('[data-form="preferences"][data-preview]'))settingsOf(account.user);
     clearInterval(chatTimer);updateChat=null;
     const token=++renderVersion;
     clearAttachments();
@@ -529,7 +539,12 @@ import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js'
       }
     }
     else if(mode==='preferences') {
-      account.user.settings=await send('/preferences',b);settingsOf(account.user);form.querySelector('output').textContent='화면 설정을 저장했습니다.';
+      const saved=await send('/preferences',b);
+      if(!form.isConnected)return;
+      account.user.settings=saved;
+      delete form.dataset.preview;
+      settingsOf(account.user);
+      form.querySelector('output').textContent='화면 설정을 저장했습니다.';
     }
     else if(mode==='restore'){
       let restoredId;
@@ -783,6 +798,8 @@ import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js'
     if(target.id==='mine'){cal.mine=target.checked;void refresh();}
     if(target.id==='feed-switch')location.hash=(view.name==='home'?'#/home':'#/channels/'+view.id)+'/'+(view.tab||'feed')+'/'+target.value;
     if(target.closest('[data-form="preferences"]')){
+      target.form.dataset.preview='true';
+      target.form.querySelector('output').textContent='';
       document.documentElement.dataset.theme=target.form.elements.theme.value;
       document.documentElement.dataset.size=target.form.elements.font.value;
     }

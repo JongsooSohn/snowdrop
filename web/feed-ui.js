@@ -60,6 +60,14 @@ export function bindAlbumGestures(root){
   let drag=null;
   let suppressClick=null;
 
+  // A feed preview uses the dimensions reported after EXIF orientation is applied.
+  root.addEventListener('load',event=>{
+    const img=event.target;
+    if(img.matches?.('.post .post-album img.post-media')){
+      img.classList.toggle('square-thumb',img.naturalHeight>=img.naturalWidth);
+    }
+  },true);
+
   function endDrag(event){
     if(!drag || event.pointerId!==drag.id)return;
     const {rail,active,startX,startLeft}=drag;

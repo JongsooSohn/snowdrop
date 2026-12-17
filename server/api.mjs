@@ -228,7 +228,7 @@ export function createApi(db, config) {
   });
   post('/preferences','signed',({body,user}) => {
     const settings = {
-      theme:choice(body.theme,['system','dark','light']),
+      theme:choice(body.theme,['light','dark','sky','sand','rose','system']),
       font:choice(body.font,['small','normal','large','largest'])
     };
     db.run('UPDATE people SET settings=? WHERE id=?',JSON.stringify(settings),user.id);

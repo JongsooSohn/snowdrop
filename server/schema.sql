@@ -11,7 +11,7 @@ CREATE TABLE IF NOT EXISTS people (
   status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','active','suspended','withdrawn','rejected')),
   role TEXT NOT NULL DEFAULT 'member' CHECK(role IN ('member','admin')),
   application TEXT NOT NULL DEFAULT '{}' CHECK(json_valid(application)),
-  settings TEXT NOT NULL DEFAULT '{"theme":"system","font":"normal"}' CHECK(json_valid(settings)),
+  settings TEXT NOT NULL DEFAULT '{"theme":"light","font":"normal"}' CHECK(json_valid(settings)),
   revision INTEGER NOT NULL DEFAULT 1,
   created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );

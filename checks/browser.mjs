@@ -313,6 +313,12 @@ try {
   await mobile.locator('#next').scrollIntoViewIfNeeded();
   await mobile.getByText('합주 이야기 1',{exact:true}).waitFor();
   const mainFeed=session.channels.find(c=>c.kind==='main').feeds[0].id;
+  const landscape=await mobile.evaluate(()=>{
+    const canvas=document.createElement('canvas');
+    canvas.width=450;canvas.height=300;
+    return canvas.toDataURL('image/png').split(',')[1];
+  });
+  await post('/feed/'+mainFeed,{text:'가로 사진 크기 확인',file:{name:'가로 합주 사진',mime:'image/png',data:landscape}});
   const portrait=await mobile.evaluate(()=>{
     const canvas=document.createElement('canvas');
     canvas.width=300;canvas.height=450;
@@ -324,12 +330,22 @@ try {
   assert.equal(await mobile.locator('html').getAttribute('data-theme'),'light');
   assert.equal(await mobile.locator('body').evaluate(element=>getComputedStyle(element).backgroundColor),'rgb(255, 255, 255)');
   await mobile.getByText('이번 주 합주 사진입니다. 모두 수고하셨어요!',{exact:true}).waitFor();
-  const portraitBox=await mobile.locator('img[alt="합주 기록"]').evaluate(async img=>{
+  const thumbnail=async name=>mobile.getByRole('img',{name,exact:true}).evaluate(async img=>{
     await img.decode();
-    return {width:img.width,height:img.height,available:img.closest('.post-album').clientWidth};
+    return {width:img.width,height:img.height,available:img.closest('.post-album').clientWidth,fit:getComputedStyle(img).objectFit};
   });
-  assert.ok(Math.abs(portraitBox.width-portraitBox.available)<=1);
-  assert.ok(Math.abs(portraitBox.height-portraitBox.width*1.5)<=2);
+  const landscapeBox=await thumbnail('가로 합주 사진');
+  const portraitBox=await thumbnail('합주 기록');
+  assert.ok(Math.abs(landscapeBox.height-landscapeBox.available*2/3*.6)<=1);
+  assert.ok(Math.abs(portraitBox.height-landscapeBox.height)<=1);
+  assert.equal(portraitBox.width,portraitBox.height);
+  assert.equal(portraitBox.fit,'cover');
+  await mobile.getByRole('button',{name:'합주 기록 크게 보기',exact:true}).click();
+  await viewer.getByRole('img').evaluate(img=>img.decode());
+  const original=await viewer.getByRole('img').boundingBox();
+  assert.ok(Math.abs(original.height/original.width-1.5)<.02);
+  await viewer.press('Escape');
+  await viewer.waitFor({state:'hidden'});
   await mobile.getByText('다음 주 선곡 의견을 받습니다.',{exact:true}).waitFor();
   await mobile.screenshot({path:shots+'/home-light-mobile.png',animations:'disabled'});
   await mobile.locator('.channel-tabs').getByRole('link',{name:'갤러리',exact:true}).click();
@@ -343,12 +359,23 @@ try {
     return [style.backgroundColor,style.color,style.colorScheme];
   });
   assert.equal((await palette())[0],'rgb(255, 255, 255)');
-  await mobile.getByRole('combobox',{name:/^화면 모드/}).selectOption('dark');
+  const themeChoice=name=>mobile.getByRole('radio',{name,exact:true});
+  assert.ok(await themeChoice('화이트').isChecked());
+  for(const [name,color] of [['샌드','rgb(250, 246, 239)'],['로즈','rgb(255, 246, 247)'],['시스템','rgb(255, 255, 255)'],['스카이','rgb(243, 247, 255)']]){
+    await themeChoice(name).check();
+    assert.equal((await palette())[0],color);
+  }
+  await mobile.getByRole('button',{name:'설정 저장'}).click();
+  await mobile.getByText('화면 설정을 저장했습니다.').waitFor();
+  await mobile.reload();
+  await mobile.getByText('환경설정',{exact:true}).click();
+  assert.ok(await themeChoice('스카이').isChecked());
+  await themeChoice('차콜').check();
   await mobile.getByRole('button',{name:'설정 저장'}).click();
   await mobile.getByText('화면 설정을 저장했습니다.').waitFor();
   const darkPalette=await palette();
   assert.equal(darkPalette[2],'dark');
-  assert.equal(darkPalette[0],'rgb(20, 23, 22)');
+  assert.equal(darkPalette[0],'rgb(20, 21, 25)');
   await navigate('홈');
   await mobile.getByRole('heading',{name:'메인 채널'}).waitFor();
   assert.deepEqual(await palette(),darkPalette);
@@ -357,7 +384,7 @@ try {
   assert.deepEqual(await palette(),darkPalette);
   await navigate('내 정보');
   await mobile.getByText('환경설정',{exact:true}).click();
-  await mobile.getByRole('combobox',{name:/^화면 모드/}).selectOption('light');
+  await themeChoice('화이트').check();
   await mobile.getByLabel('글자 크기').selectOption('largest');
   await mobile.getByRole('button',{name:'설정 저장'}).click();
   assert.equal(await mobile.locator('html').getAttribute('data-theme'),'light');

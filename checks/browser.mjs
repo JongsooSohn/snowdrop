@@ -550,7 +550,8 @@ try {
   });
   await mobile.goto(origin+'/?batch-test#/channels/'+batchTeam+'/chat');
   await dialog.getByLabel('메시지',{exact:true}).fill('합주 100장 검증');
-  await dialog.locator('[data-picker=visual]').setInputFiles(Array.from({length:100},(_,i)=>({name:'합주-'+i+'.gif',mimeType:'image/gif',buffer:gif})));
+  const originals=Array.from({length:100},(_,i)=>Buffer.concat([gif.subarray(0,-1),Buffer.from([0x21,0xfe,1,i,0,0x3b])]));
+  await dialog.locator('[data-picker=visual]').setInputFiles(originals.map((buffer,i)=>({name:'합주-'+i+'.gif',mimeType:'image/gif',buffer})));
   await dialog.locator('.album-scope').waitFor();
   await dialog.getByLabel('피드로 보내기').check();
   await dialog.getByRole('button',{name:'전송'}).click();
@@ -568,11 +569,16 @@ try {
   try{
     await mobile.getByRole('link',{name:/보관 검증팀/}).click();
     await mobile.waitForFunction(()=>document.querySelector('img[alt="합주-0.gif"]')?.src.startsWith('blob:'));
-    const original=await mobile.evaluate(async()=>{
-      const url=document.querySelector('img[alt="합주-0.gif"]').src;
-      return Array.from(new Uint8Array(await (await fetch(url)).arrayBuffer()));
-    });
-    assert.deepEqual(original,Array.from(gif));
+    // Exercise the actual image and offline export, without fetching blob URLs via connect-src.
+    const photo=mobile.getByRole('img',{name:'합주-0.gif',exact:true});
+    await photo.scrollIntoViewIfNeeded();
+    assert.equal(await photo.evaluate(async image=>{await image.decode();return image.naturalWidth;}),1);
+    const download=mobile.waitForEvent('download');
+    await mobile.getByRole('button',{name:'기록 백업 다운로드'}).click();
+    const file=await download;
+    const backup=JSON.parse(await readFile(await file.path(),'utf8'));
+    assert.equal(backup.media.length,100);
+    for(const [index,m] of backup.media.entries())assert.deepEqual(Buffer.from(m.data,'base64'),originals[index]);
   }finally{await mobile.context().setOffline(false);}
   console.log('Archive verified: 100 originals, one forced retry, one published album and offline byte comparison.');
   const {code}=await post('/recovery-code',{password:'test-only-operations-password',person:person.id});

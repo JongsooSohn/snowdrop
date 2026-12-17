@@ -39,7 +39,7 @@ export async function setCacheScope(user) {
     cursor.onsuccess=()=>{
       const row=cursor.result;
       if(!row) return;
-      if(!scope || (!row.key.startsWith(archiveOwner) && (!row.key.startsWith(scope+'|') || Date.now()-row.value.saved>14*86400000)))row.delete();;
+      if(!scope || (!row.key.startsWith(archiveOwner) && (!row.key.startsWith(scope+'|') || Date.now()-row.value.saved>14*86400000)))row.delete();
       row.continue();
     };
   });

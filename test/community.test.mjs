@@ -97,3 +97,37 @@ test('room rotation across weeks, two-team slots and manual bookings',()=>{
   assert.equal(busy.conflicts.length,1);
   assert.ok(busy.entries.every(e=>e.room!=='H'));
 });
+
+test('practice decisions, membership overlaps and linked receipts',async()=>{
+  const admin=client(),member=client();
+  await admin('/login',{data:{email:'ops@example.test',password:'test-only-operations-password'}});
+  const create=async name=>(await admin('/admin/channels',{data:{name,kind:'team'}})).body.id;
+  const team=await create('연습 팀'),other=await create('다른 팀');
+  await member('/apply',{data:application('duo@example.test','복수팀 회원')});
+  const person=(await member('/session')).body.user.id;
+  await admin('/admin/people/'+person,{data:{status:'active'}});
+  for(const id of [team,other])await admin('/channels/'+id+'/members',{data:{person}});
+  const feed=(await member('/session')).body.channels.find(c=>c.id===team).feeds[0].id;
+  const propose=async title=>(await member('/feed/'+feed,{data:{proposal:{title,artist:'연습 밴드'}}})).body.id;
+  const proposals=[await propose('노래 A'),await propose('노래 B')];
+  assert.equal(await propose('노래 A'),proposals[0]);
+  const ballot={feed,proposals,question:'합주 후보'};
+  const poll=(await member('/channels/'+team+'/polls',{data:ballot})).body.id;
+  await member('/polls/'+poll+'/vote',{data:{choice:1}});
+  const slot={title:'리허설',kind:'rehearsal',day:'2099-12-08',start:1200,finish:1320,channel:team,room:'H'};
+  const event=(await admin('/events',{data:slot})).body.id;
+  await admin('/events',{data:{...slot,channel:other,room:'R'},status:400});
+  const plan={choice:1,event,key:'D',bpm:120};
+  await member('/polls/'+poll+'/confirm',{data:plan,status:403});
+  await admin('/polls/'+poll+'/confirm',{data:plan});
+  await member('/polls/'+poll+'/vote',{data:{choice:0},status:400});
+  assert.equal((await member('/rehearsals/'+event)).body.tracks[0].title,'노래 B');
+  assert.equal((await member('/channels/'+team+'/polls')).body[0].chosen,1);
+  assert.equal((await member('/feed/'+feed)).body.items[0].poll.event,event);
+  const receipt={person,month:'2099-12',amount:30000,paid:true,link:true};
+  for(const amount of [30000,30000,25000])await admin('/admin/dues',{data:{...receipt,amount}});
+  const entries=async()=>(await admin('/admin')).body.ledger.filter(l=>l.description.includes('복수팀 회원'));
+  assert.deepEqual((await entries()).map(l=>l.amount),[-5000,30000]);
+  await admin('/admin/dues',{data:{...receipt,paid:false,link:false}});
+  assert.equal((await entries()).reduce((s,l)=>s+l.amount,0),0);
+});

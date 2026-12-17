@@ -73,7 +73,7 @@ function enrich(db,rows,size,person,preview) {
   if(rows.some(row=>row.poll_id)){
     const ids=JSON.stringify(rows.filter(row=>row.poll_id).map(row=>row.poll_id));
     const votes=grouped(db.all('SELECT poll,choice,COUNT(*) AS count FROM votes WHERE poll IN (SELECT value FROM json_each(?)) GROUP BY poll,choice',ids),'poll');
-    for(const row of db.all(`SELECT p.id,p.question,p.options,p.closes,v.choice AS mine FROM polls p LEFT JOIN votes v ON v.poll=p.id AND v.person=? WHERE p.id IN (SELECT value FROM json_each(?))`,person,ids)){
+    for(const row of db.all(`SELECT p.id,p.question,p.options,p.closes,v.choice AS mine,r.chosen,t.event FROM polls p LEFT JOIN rehearsal_polls r ON r.poll=p.id LEFT JOIN rehearsal_tracks t ON t.poll=p.id LEFT JOIN votes v ON v.poll=p.id AND v.person=? WHERE p.id IN (SELECT value FROM json_each(?))`,person,ids)){
       polls.set(row.id,{...row,options:JSON.parse(row.options),votes:votes.get(row.id)??[]});
     }
   }

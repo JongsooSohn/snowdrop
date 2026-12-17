@@ -197,3 +197,17 @@ CREATE TABLE IF NOT EXISTS album_parts (
 );
 
 CREATE TABLE IF NOT EXISTS album_chunks(key TEXT NOT NULL, offset INTEGER NOT NULL, bytes BLOB NOT NULL, PRIMARY KEY(key,offset));
+
+CREATE TABLE IF NOT EXISTS rehearsal_polls (
+  poll INTEGER PRIMARY KEY REFERENCES polls(id), proposals TEXT NOT NULL CHECK(json_valid(proposals)),
+  chosen INTEGER, decided_by INTEGER REFERENCES people(id)
+);
+CREATE TABLE IF NOT EXISTS rehearsal_tracks (
+  poll INTEGER PRIMARY KEY REFERENCES rehearsal_polls(poll), event INTEGER REFERENCES events(id) ON DELETE SET NULL,
+  song INTEGER NOT NULL REFERENCES songs(id), music_key TEXT NOT NULL, bpm INTEGER, notes TEXT NOT NULL, reference TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS dues_entries (
+  person INTEGER NOT NULL REFERENCES people(id), month TEXT NOT NULL,
+  entry INTEGER PRIMARY KEY REFERENCES ledger(id)
+);
+CREATE INDEX IF NOT EXISTS dues_link ON dues_entries(person,month);

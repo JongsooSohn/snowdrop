@@ -20,7 +20,9 @@ async function transaction(mode, callback) {
 }
 const get=(key)=>transaction('readonly',store=>store.get(key));
 const put=(item)=>transaction('readwrite',store=>store.put(item));
-let scopedIdentity;
+let scopedIdentity,archiveOwner='';
+const transfers=new Map();
+export const progress=new Map();
 let scopeSignal = new AbortController();
 const loading = new Map();
 export async function setCacheScope(user) {
@@ -29,12 +31,15 @@ export async function setCacheScope(user) {
   scopeSignal.abort();
   scopeSignal=new AbortController();
   scopedIdentity=scope;
+  archiveOwner=user?'archive:'+user.id+'|':'';
+  progress.clear();
+  transfers.clear();
   await transaction('readwrite',store=>{
     const cursor=store.openCursor();
     cursor.onsuccess=()=>{
       const row=cursor.result;
       if(!row) return;
-      if(!scope || !row.key.startsWith(scope+'|') || (row.value.saved && Date.now()-row.value.saved>14*86400000 && !row.key.includes('|archive:'))) row.delete();
+      if(!scope || (!row.key.startsWith(archiveOwner) && (!row.key.startsWith(scope+'|') || Date.now()-row.value.saved>14*86400000)))row.delete();;
       row.continue();
     };
   });
@@ -80,7 +85,7 @@ export async function page(path,{showCached,refresh=true,ttl=35_000}={}) {
   return job;
 }
 export const archiveCache=(id,value)=>{
-  const key=scopedIdentity+'|archive:'+id;
+  const key=archiveOwner+id;
   if(!scopedIdentity) return;
   if(value===undefined) return get(key).then(row=>row?.payload);
   return put({key,saved:Date.now(),payload:value});
@@ -89,18 +94,60 @@ export const archiveCache=(id,value)=>{
 export async function archiveBlob(archive,item,fetchMissing=true){
   const scope=scopedIdentity;
   if(!scope)return null;
-  const key=scope+'|archive:'+archive+':media:'+item.id;
+  const key=archiveOwner+archive+':media:'+item.id;
+  const signal=scopeSignal.signal;
   const cached=await get(key);
+  signal.throwIfAborted();
   if(cached?.payload) return cached.payload;
   if(!fetchMissing)return null;
-  const signal=scopeSignal.signal;
   const response=await fetch('/api/media/'+item.id+'?archive='+archive,{credentials:'same-origin',signal});
   if(!response.ok) throw new Error('보관 첨부 파일을 불러오지 못했습니다.');
   const blob=await response.blob();
-  if(!signal.aborted&&scope===scopedIdentity)await put({key,saved:Date.now(),payload:blob});
+  signal.throwIfAborted();
+  const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await blob.arrayBuffer())),x=>x.toString(16).padStart(2,'0')).join('');
+  signal.throwIfAborted();
+  if(digest!==item.digest||blob.size!==item.length)throw new Error('원본 검증 실패');
+  await put({key,saved:Date.now(),payload:blob});
   return blob;
 }
 export function restoreBlob(archive,id,blob) {
   if (!scopedIdentity) return;
-  return put({key:scopedIdentity+'|archive:'+archive+':media:'+id,saved:Date.now(),payload:blob});
+  return put({key:archiveOwner+archive+':media:'+id,saved:Date.now(),payload:blob});
+}
+
+export function preserve(record) {
+  const id=record.id,signal=scopeSignal.signal;
+  if(!archiveOwner||transfers.has(id))return;
+  const update=message=>{
+    if(signal.aborted)return;
+    progress.set(id,message);
+    window.dispatchEvent(new CustomEvent('archive-status',{detail:id}));
+  };
+  transfers.set(id,true);
+  update('활동 기록 확정 · 기기 저장 확인 중');
+  void (async()=>{
+    const a=await archiveCache(id)??await read('/archives/'+id);
+    signal.throwIfAborted();
+    if(a.frozen!==record.frozen)throw new Error('보관 일시 불일치');
+    if(!await archiveCache(id,a))throw new Error('저장 공간 부족');
+    const files=a.feeds.flatMap(f=>f.items.flatMap(p=>p.media));
+    let saved=0,missing=0;
+    for(const file of files){
+      signal.throwIfAborted();
+      try{
+        await archiveBlob(id,file);
+        signal.throwIfAborted();
+        if(await archiveBlob(id,file,false))saved++;
+        else {missing+=file.length;break;}
+      }catch(error){
+        if(signal.aborted)return;
+        missing+=file.length;
+        if(!navigator.onLine)break;
+      }
+      update('활동 기록 확정 · 기기에 원본 '+saved+'/'+files.length+'개 저장');
+    }
+    update(saved===files.length?'기기에 기록과 원본 '+saved+'개 저장 완료':
+      '원본 '+saved+'/'+files.length+'개 저장 · 연결과 여유 공간을 확인하고 이어받으세요. 미저장 용량 최소 '+Math.ceil(missing/1048576)+'MB');
+  })().catch(()=>update('활동 기록 확정 · 기기 저장 대기 중입니다. 연결과 저장 공간을 확인하세요.'))
+    .finally(()=>{if(!signal.aborted)transfers.delete(id);});
 }

@@ -1,3 +1,4 @@
+import {practiceRoutes,proposalOptions,reconcileDues,sharedPlayers,playerConflict} from './practice.mjs';
 import {albumService,albumUploadPath,receivePart,sqliteAlbumStore} from './albums.mjs';
 import { getCatalog, getCatalogOptions } from './catalog-source.mjs';
 import { randomBytes, createHash, createHmac, timingSafeEqual } from 'node:crypto';
@@ -125,6 +126,7 @@ export function createApi(db, config) {
   const objects=config.objects??sqliteAlbumStore(db);
   const albums=albumService(db,{...config,objects});
   albums.routes(get,post);
+  practiceRoutes({get,post,id,db});
   const authAttempts = new Map();
 
   function limitAuth(address) {
@@ -275,10 +277,21 @@ export function createApi(db, config) {
       return file;
     });
     if(files.reduce((total,file)=>total+file.bytes.length,0)>attachmentLimit) fail(413,'첨부 파일의 합계는 최대 12MB입니다.');
-    const song = body.song ? idOf(body.song):null;
+    let song = body.song ? idOf(body.song):null;
     if(song && !db.one('SELECT id FROM songs WHERE id=?',song)) fail(404,'곡을 찾을 수 없습니다.');
-    const content = text(body.text??'',3000,!files.length&&!song);
+    const reference=body.proposal?httpsUrl(body.proposal.url):'';
+    const content = text(body.text??'',body.proposal?1800:3000,!files.length&&!song&&!body.proposal)+(reference?'\n'+reference:'');
     return db.transaction(()=>{
+      if(!chat && body.proposal){
+        const title=text(body.proposal.title,180),artist=text(body.proposal.artist,180);
+        db.run('INSERT INTO songs(title,artist) VALUES(?,?) ON CONFLICT(title,artist) DO NOTHING',title,artist);
+        song=db.one('SELECT id FROM songs WHERE title=? AND artist=?',title,artist).id;
+      }
+      if(song&&!chat){
+        const prior=db.one(`SELECT p.id FROM posts p JOIN song_posts s ON s.post=p.id
+          WHERE p.author=? AND p.feed=? AND s.song=? AND p.created>=datetime('now','-5 minutes') ORDER BY p.id DESC LIMIT 1`,user.id,feed.id,song);
+        if(prior&&prior.id>channelAccess(db,user,feed.channel).after_post)return {id:prior.id};
+      }
       const postId = changedId(db.run('INSERT INTO posts(feed,author,body) VALUES(?,?,?)',feed.id,user.id,content));
       if(chat) db.run('INSERT INTO chat_posts(post,shared) VALUES(?,?)',postId,body.shared===true?1:0);
       for(const file of files) saveMedia(db,postId,file,createHash('sha256').update(file.bytes).digest('hex'));
@@ -357,7 +370,7 @@ export function createApi(db, config) {
     const now=new Date();
     const clock=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Seoul',hourCycle:'h23',hour:'2-digit',minute:'2-digit'}).format(now).split(':').map(Number);
     const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(now);
-    return db.all(`SELECT c.id AS channel,c.name,e.day,e.start,e.finish,e.room
+    return db.all(`SELECT c.id AS channel,c.name,e.id AS event,e.day,e.start,e.finish,e.room
       FROM memberships m JOIN channels c ON c.id=m.channel
       LEFT JOIN events e ON e.id=(SELECT id FROM events WHERE channel=c.id AND kind='rehearsal'
         AND (day>? OR (day=? AND finish>?)) ORDER BY day,start,id LIMIT 1)
@@ -381,24 +394,36 @@ export function createApi(db, config) {
     const event={channel,day:day(b.day),start:integer(b.start,0,1439),finish:integer(b.finish,1,1440),
       room:b.room?choice(b.room,rooms):null,title:text(b.title,120),kind};
     if(event.finish<=event.start || (kind==='rehearsal'&&!event.room)) fail(400,'시간과 합주실을 확인해 주세요.');
-    return db.transaction(()=>{availability(db,event);return {id:insertEvent(db,event)};});
+    return db.transaction(()=>{availability(db,event);
+      if(kind==='rehearsal'){
+        const existing=db.all("SELECT * FROM events WHERE day=? AND kind='rehearsal'",event.day);
+        const clash=playerConflict(sharedPlayers(db,event),event,existing);
+        if(clash)fail(400,clash.reason);
+        if([1,2,3,4,5].includes(new Date(event.day).getUTCDay())&&new Set([...existing.map(e=>e.channel),channel]).size>3)
+          fail(400,'평일은 하루 최대 3팀까지 편성할 수 있습니다.');
+      }
+      return {id:insertEvent(db,event)};});
   });
   get('/channels'+id+'/polls','active',({args,user})=>{
     const channel=idOf(args[0]);channelAccess(db,user,channel);
-    return db.all('SELECT * FROM polls WHERE channel=? ORDER BY id DESC LIMIT 40',channel).map(p=>({
+    return db.all(`SELECT p.*,r.chosen,t.event FROM polls p LEFT JOIN rehearsal_polls r ON p.id=r.poll
+      LEFT JOIN rehearsal_tracks t ON p.id=t.poll LEFT JOIN poll_posts pp ON pp.poll=p.id
+      WHERE p.channel=? AND COALESCE(pp.post,0)>=? ORDER BY p.id DESC LIMIT 40`,channel,channelAccess(db,user,channel).after_post?channelAccess(db,user,channel).after_post+1:0).map(p=>({
       ...p,options:JSON.parse(p.options), votes:db.all('SELECT choice, COUNT(*) AS count FROM votes WHERE poll=? GROUP BY choice',p.id),
       mine:db.one('SELECT choice FROM votes WHERE poll=? AND person=?',p.id,user.id)?.choice??null,
     }));
   });
   post('/channels'+id+'/polls','active',({args,user,body:b}) => {
     const channel=idOf(args[0]);channelAccess(db,user,channel);
-    const options=list(b.options,8,x=>text(x,80));
+    const candidates=b.proposals?proposalOptions(db,user,channel,b.proposals):null;
+    const options=candidates?candidates.map(s=>s.title+' · '+s.artist):list(b.options,8,x=>text(x,80));
     if(options.length<2) fail(400,'서로 다른 선택지를 두 개 이상 입력해 주세요.');
     const feed=b.feed?db.one('SELECT id FROM feeds WHERE channel=? AND id=?',channel,idOf(b.feed)):db.one('SELECT id FROM feeds WHERE channel=? ORDER BY id LIMIT 1',channel);
     if(!feed) fail(400,'투표를 게시할 피드를 확인해 주세요.');
     return db.transaction(()=>{
       const question=text(b.question,160);
       const poll=changedId(db.run('INSERT INTO polls(channel,author,question,options,closes) VALUES(?,?,?,?,?)',channel,user.id,question,JSON.stringify(options),b.closes?day(b.closes):null));
+      if(candidates)db.run('INSERT INTO rehearsal_polls(poll,proposals) VALUES(?,?)',poll,JSON.stringify(candidates));
       const post=changedId(db.run("INSERT INTO posts(feed,author,body) VALUES(?,?,'')",feed.id,user.id));
       if(b.fromChat===true)db.run('INSERT INTO chat_posts(post,shared) VALUES(?,1)',post);
       db.run('INSERT INTO poll_posts(post,poll) VALUES(?,?)',post,poll);
@@ -409,6 +434,7 @@ export function createApi(db, config) {
     const p=db.one('SELECT * FROM polls WHERE id=?',idOf(args[0]));
     if(!p) fail(404,'투표를 찾을 수 없습니다.');
     channelAccess(db,user,p.channel);
+    if(db.one('SELECT poll FROM rehearsal_polls WHERE poll=? AND chosen IS NOT NULL',p.id))fail(400,'확정된 선곡 투표입니다.');
     if(p.closes && p.closes<seoulDate()) fail(409,'마감된 투표입니다.');
     const pick=integer(body.choice,0,JSON.parse(p.options).length-1);
     db.transaction(()=>{
@@ -429,7 +455,7 @@ export function createApi(db, config) {
     if(current?.id!==user.id||current.status!=='active')fail(403,'활동 중인 회원만 이용할 수 있습니다.');
     const items=db.transaction(()=>result.items.map(item=>{
       db.run(`INSERT INTO songs(title,artist,genre,difficulty,url,metadata) VALUES(?,?,?,?,?,?)
-        ON CONFLICT(title,artist) DO NOTHING`,item.title,item.artist,item.genre,item.difficulty,'',JSON.stringify(item.metadata));
+        ON CONFLICT(title,artist) DO UPDATE SET metadata=excluded.metadata WHERE songs.metadata='{}'`,item.title,item.artist,item.genre,item.difficulty,'',JSON.stringify(item.metadata));
       const saved=db.one(`SELECT s.id, EXISTS(SELECT 1 FROM song_stars st WHERE st.song=s.id AND st.person=?) AS starred
         FROM songs s WHERE s.title=? AND s.artist=?`,user.id,item.title,item.artist);
       return {...item,...saved};
@@ -506,7 +532,7 @@ function registerAdmin({get,post,id,db}) {
     recruitment:db.all('SELECT * FROM recruitment ORDER BY id DESC').map(r=>({...r,parts:JSON.parse(r.parts)})),
     templates:db.all('SELECT * FROM templates ORDER BY weekday,start,priority'),
     ledger:db.all('SELECT id,day,description,amount FROM ledger ORDER BY day DESC,id DESC LIMIT 200'),
-    dues:db.all('SELECT * FROM dues ORDER BY month DESC,person LIMIT 250'),
+    dues:db.all('SELECT d.*,EXISTS(SELECT 1 FROM dues_entries x WHERE x.person=d.person AND x.month=d.month) AS linked FROM dues d ORDER BY month DESC,person LIMIT 250'),
   }));
   post('/admin/people'+id,'admin',({args,body:b,user})=>{
     const person=idOf(args[0]);
@@ -587,6 +613,14 @@ function registerAdmin({get,post,id,db}) {
     const templates=db.all('SELECT t.*,c.name AS title FROM templates t JOIN channels c ON c.id=t.channel');
     const events=db.all('SELECT * FROM events WHERE day BETWEEN ? AND ?',from,until);
     const result=planSchedule(templates,events,from,until);
+    const groups=new Map(),accepted=[];
+    for(const e of result.entries){
+      if(!groups.has(e.channel))groups.set(e.channel,sharedPlayers(db,e));
+      const conflict=playerConflict(groups.get(e.channel),e,[...events.filter(x=>x.kind==='rehearsal'),...accepted]);
+      if(conflict)result.conflicts.push(conflict);
+      else accepted.push(e);
+    }
+    result.entries=accepted;
     const signature=createHash('sha256').update(JSON.stringify(result)).digest('hex');
     if(b.apply===true && b.signature!==undefined && b.signature!==signature) fail(409,'일정이 바뀌었습니다. 미리보기를 다시 확인해 주세요.');
     if(b.apply===true) for(const entry of result.entries) {
@@ -599,12 +633,15 @@ function registerAdmin({get,post,id,db}) {
     db.run('DELETE FROM events WHERE id=?',idOf(args[0]));
     return {okay:true};
   });
-  post('/admin/dues','admin',({body:b})=>{
+  post('/admin/dues','admin',({body:b,user})=>db.transaction(()=>{
     const month=text(b.month,7);day(month+'-01');
+    const person=idOf(b.person),amount=integer(b.amount,0,10000000),paid=b.paid===true;
+    if(!db.one('SELECT id FROM people WHERE id=?',person))fail(404,'회원을 찾을 수 없습니다.');
     db.run(`INSERT INTO dues VALUES(?,?,?,?) ON CONFLICT(person,month) DO UPDATE SET amount=excluded.amount,paid=excluded.paid`,
-      idOf(b.person),month,integer(b.amount,0,10000000),Number(b.paid===true));
+      person,month,amount,Number(paid));
+    reconcileDues(db,person,month,paid?amount:0,user.id,seoulDate(),b.link===true);
     return {okay:true};
-  });
+  }));
   post('/admin/ledger','admin',({body:b,user})=>{
     return {id:changedId(db.run('INSERT INTO ledger(day,description,amount,actor) VALUES(?,?,?,?)',
       day(b.day),text(b.description,180),integer(b.amount,-1000000000,1000000000),user.id))};

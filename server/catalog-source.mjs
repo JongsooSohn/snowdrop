@@ -40,11 +40,22 @@ function catalogRequest(input) {
   u.searchParams.set('baseBand',input.get('baseBand')==='true'?'true':'false');
   return u;
 }
+async function catalogFetch(u,timeout){
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),timeout);
+  try{
+    const response=await fetch(u.href,{method:'GET',headers:{Accept:'application/json'},signal:controller.signal,redirect:'manual'});
+    if(!response.ok)throw new Error('HTTP '+response.status);
+    const data=await response.json();
+    return data;
+  }catch(error){
+    console.warn('Catalog request failed',u.pathname,error.name,String(error.message).replace(/https?:\/\/[^ ]+/g,'[source]').slice(0,80));
+    throw error;
+  }finally{clearTimeout(timer);}
+}
 async function getCatalog(input) {
   const u=catalogRequest(input);
-  const response=await fetch(u,{headers:{Accept:'application/json'},signal:AbortSignal.timeout(6500),redirect:'error'});
-  if(!response.ok)throw new Error('Song catalog failed with HTTP '+response.status);
-  const data=await response.json();
+  const data=await catalogFetch(u,6500);
   if(!Array.isArray(data.songs)||!Number.isSafeInteger(data.total)||data.total<0)throw new Error('Song catalog returned an unexpected result');
   const songs=data.songs.slice(0,20).map(cleanSong).filter(Boolean);
   const page=Number(u.searchParams.get('page'));
@@ -53,9 +64,7 @@ async function getCatalog(input) {
 let catalogOptions;
 async function getCatalogOptions(){
   if(catalogOptions&&Date.now()-catalogOptions.updated<300000) return catalogOptions.data;
-  const response=await fetch(new URL('/api/meta',CATALOG_ORIGIN),{headers:{Accept:'application/json'},signal:AbortSignal.timeout(5000),redirect:'error'});
-  if(!response.ok)throw new Error('Song filters are temporarily unavailable');
-  const raw=await response.json();
+  const raw=await catalogFetch(new URL('/api/meta',CATALOG_ORIGIN),5000);
   const data={genres:boundedList(raw.genres,140),moods:boundedList(raw.moods,120)};
   catalogOptions={updated:Date.now(),data};
   return data;

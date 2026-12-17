@@ -94,9 +94,10 @@
         list.animate([{opacity:.65},{opacity:1}],{duration:140,easing:'ease-out'});
       }
       const count=Number.isSafeInteger(data.total)?`${data.total.toLocaleString('ko-KR')}곡`:`${entries.size}곡 표시`;
-      const scope=data.partial?'미리보기 카탈로그 · ':'';
+      const scope=data.partial?'저장된 곡에서 검색 중 · ':'';
       status.textContent=scope+(entries.size?count:'검색 결과 없음');
       error.innerHTML=entries.size?'':`<div class="finder-empty"><p>${state.saved?'찜한 곡이 없습니다.':'조건에 맞는 곡이 없습니다. 검색어를 줄이거나 필터를 바꿔 보세요.'}</p></div>`;
+      if(data.partial)error.insertAdjacentHTML('afterbegin','<p class="notice-inline">외부 검색이 지연되어 저장된 곡만 표시합니다. 제목과 아티스트로 검색하세요. <button class="inline" type="button" data-finder="retry">다시 검색</button></p>');
     }
     async function refresh(){
       selectedFilters();

@@ -25,17 +25,18 @@
     return `<header class="mast public-form-mast"><a class="brand" href="#/">Snowdrop</a><a href="#/" class="inline">홈페이지</a></header>
     <main class="form-page public-form">${heading(ownerInvite?'운영진 계정 활성화':login?'로그인':'회원가입 신청',ownerInvite?'초대받은 이메일 주소를 입력해 주세요.':hire?`${hire.name} 팀 지원`:'')}
     <form class="panel form" data-form="${login?'login':'apply'}">
+    ${hire?`<p class="notice-inline"><strong>${esc(hire.name)}</strong> · ${esc(hire.parts.join(' / '))}<br>${esc((hire.practice??[]).map(p=>'일월화수목금토'[p.weekday]+' '+hour(p.start)+'–'+hour(p.start+120)).join(' · ')||'일정 협의')}</p>`:''}
     ${hire?`<input type="hidden" name="recruitment" value="${hire.id}">`:''}
-    ${login?'':'<h2>계정과 연락처</h2><p>이메일·비밀번호·이름·생년월일·연락처·거주지역은 필수입니다.</p>'}
+    ${login?'':'<h2>1. 계정과 연락처</h2><p>이메일·비밀번호·이름·생년월일·연락처·거주지역은 필수입니다.</p>'}
     ${field('email','이메일','type="email" autocomplete="email" maxlength="254" required')}
     ${field('password','비밀번호',`type="password" autocomplete="${login?'current-password':'new-password'}" ${login?'':'minlength="10"'} maxlength="128" required`)}
     ${login?'':`${field('name','이름','autocomplete="name" maxlength="60" required')}
       <div class="row">${select('sex','성별',[['응답하지 않음','응답하지 않음'],['여성','여성'],['남성','남성'],['기타','기타']])}${field('birth','생년월일','type="date" required')}</div>
       ${field('phone','연락처','type="tel" autocomplete="tel" maxlength="24" required')}${field('region','거주지역','maxlength="80" placeholder="예: 수원 인계동" required')}
-      <h2>파트와 합주 가능 요일</h2><p>각 항목을 한 개 이상 선택해 주세요.</p>
+      <h2>2. 파트와 합주 가능 요일</h2><p>각 항목을 한 개 이상 선택해 주세요.</p>
       <fieldset><legend>지원 파트</legend>${checks('parts',hire?.parts??info.parts)}<div data-conditional="otherPart" hidden>${field('otherPart','악기 이름','maxlength="120" disabled')}</div></fieldset>
       <fieldset><legend>활동 가능 요일</legend>${checks('days',info.days)}</fieldset>
-      <h2>음악 경험과 취향</h2><div class="row">${select('experience','밴드 활동 경험',[['no','없음'],['yes','있음']])}<div data-conditional="years" hidden>${select('years','활동 기간',[['1년 이내','1년 이내'],['1~3년','1~3년'],['3~5년','3~5년'],['5년 이상','5년 이상']]).replace('<select ','<select disabled ')}</div></div>
+      <h2>3. 음악 경험과 취향</h2><div class="row">${select('experience','밴드 활동 경험',[['no','없음'],['yes','있음']])}<div data-conditional="years" hidden>${select('years','활동 기간',[['1년 이내','1년 이내'],['1~3년','1~3년'],['3~5년','3~5년'],['5년 이상','5년 이상']]).replace('<select ','<select disabled ')}</div></div>
       <fieldset><legend>선호 음악 장르</legend>${checks('genres',info.genres)}<div data-conditional="otherGenre" hidden>${field('otherGenre','장르 이름','maxlength="80" disabled')}</div></fieldset>
       <label class="consent"><input name="consent" type="checkbox" required>가입 심사와 회원 관리를 위한 신청 정보 제공에 동의합니다.</label>`}
     <button class="primary" type="submit">${ownerInvite?'운영진 계정 활성화':login?'로그인':'가입 신청 보내기'}</button></form>
@@ -84,7 +85,7 @@
       ${body?`<p class="post-text">${esc(fold?body.slice(0,cut):body)}${fold?`<span class="text-tail" hidden>${esc(body.slice(cut))}</span><button type="button" data-action="text-more" aria-expanded="false">더보기</button>`:''}</p>`:''}
       ${p.media.length?`<div class="post-album${group?' is-multiple':''}" role="group" aria-label="첨부 ${p.media.length}개">${p.media.map(item=>media(item,archive)).join('')}</div>`:''}
       ${p.poll?pollCard(p.poll,Boolean(archive)):''}
-      ${p.song_id?`<div class="song-card"><span class="song-note">${glyph('note')}</span><div><strong>${esc(p.song_title)}</strong><span>${esc(p.song_artist)}</span></div>${p.song_url?`<a class="inline" href="${esc(p.song_url)}" target="_blank" rel="noopener">곡 듣기 ↗</a>`:''}</div>`:''}
+      ${p.song_id?`<div class="song-card"><span class="song-note">${glyph('note')}</span><div><strong>${esc(p.song_title)}</strong><span>${esc(p.song_artist)}</span></div>${p.song_url?`<a class="inline" href="${esc(p.song_url)}" target="_blank" rel="noopener">곡 듣기 ↗</a>`:''}${!archive?`<a class="inline" href="#/channels/${p.channel}/polls/${p.feed}">선곡 투표 →</a>`:''}</div>`:''}
       <div class="actions reactions">${['like','cheer'].map(k=>{const r=p.reactions.find(x=>x.kind===k);const label=k==='like'?'좋아요':'응원', n=r?.count??0;return archive?`<span>${label} ${n}</span>`:`<button type="button" title="${label}" aria-label="${label} ${n}" data-action="react" data-value="${p.id},${k},${r?.mine?'off':'on'}" aria-pressed="${!!r?.mine}">${glyph(k)}<span>${n}</span></button>`;}).join('')}
       ${archive?`<span>댓글 ${count}</span>`:`<button type="button" title="댓글" aria-label="댓글 ${count}" data-action="thread" data-value="${p.id}" aria-controls="thread-${p.id}" aria-expanded="false">${glyph('thread')}<span>${count}</span></button>`}</div>
       ${!archive&&last?`<button type="button" class="comment-preview" data-action="thread" data-value="${p.id}" aria-controls="thread-${p.id}" aria-expanded="false"><span class="comment-avatar" aria-hidden="true">${esc(last.author?.slice(0,1))}</span><span><strong>${esc(last.author)}</strong> ${esc(last.body)}</span><span class="preview-arrow" aria-hidden="true">›</span></button><button type="button" class="view-comments" data-action="thread" data-value="${p.id}" aria-controls="thread-${p.id}" aria-expanded="false">댓글 ${count}개 전체보기</button>`:''}
@@ -102,7 +103,7 @@
       <nav class="stream-tabs channel-tabs" aria-label="채널 메뉴">${tabs.map(([t,label])=>`<a href="${route}/${t}${suffix}"${tab===t?' aria-current="page"':''}>${label}</a>`).join('')}
       ${manager?`<a class="manage-gear" href="${route}/manage" aria-label="채널 관리" title="채널 관리"${tab==='manage'?' aria-current="page"':''}>${gear}</a>`:''}</nav>
       ${tab==='feed'?`<section class="timeline"><div class="timeline-tools"><div><h2>최근 글</h2>${c.kind==='main'?'':switcher}</div>${feed?`<a class="song-proposal" href="#/songs/share/${feed}">${navIcon('songs')}곡 제안</a>`:''}</div>
-        <div id="pinned"></div><section id="feed-results" aria-label="게시글"></section><div id="next" class="page-sentinel"></div></section>`
+        <div id="next-rehearsal"></div><div id="pinned"></div><section id="feed-results" aria-label="게시글"></section><div id="next" class="page-sentinel"></div></section>`
       :tab==='chat'?`<section class="chat-pane"><header><h2>${c.kind==='main'?'전체 회원 채팅':esc(c.name)+' 채팅'}</h2>${switcher}</header>
         <div class="chat-scroll"><button hidden type="button" id="older-chat" class="secondary">이전 대화 보기</button><div id="chat-log" aria-label="채팅 메시지"></div><div id="album-outbox" data-feed="${feed}" aria-live="polite"></div></div>
         <form class="chat-form" data-form="chat" data-value="${feed}">
@@ -115,9 +116,9 @@
             <div id="emoji-picker" class="emoji-picker" hidden>${[['🎸','기타'],['🥁','드럼'],['🎤','마이크'],['🎵','음표'],['👏','박수'],['👍','좋아요'],['😊','미소'],['💚','초록 하트'],['🔥','불꽃'],['🎉','축하'],['🙌','환호'],['🤘','록']].map(([emoji,label])=>`<button type="button" data-action="insert-emoji" data-value="${emoji}" aria-label="${label}">${emoji}</button>`).join('')}</div>
           </div></div>
             <div class="chat-entry"><textarea name="text" aria-label="메시지" rows="1" maxlength="3000" placeholder="메시지 입력"></textarea>
-            <label class="feed-toggle" title="피드로 보내기"><input type="checkbox" name="shared" aria-label="피드로 보내기"><span aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 18V6m-6 6 6-6 6 6"/></svg></span></label></div>
+            <label class="feed-toggle" title="피드로 보내기"><input type="checkbox" name="shared" aria-label="피드로 보내기" aria-describedby="audience"><span aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 18V6m-6 6 6-6 6 6"/></svg></span></label></div>
             <button class="primary chat-submit" type="submit">전송</button>
-          </div><small class="sharing-hint">↑ 이 메시지는 피드에도 올라갑니다</small>
+          </div><small class="chat-audience" id="audience" aria-live="polite">${c.kind==='main'?'전체 회원':esc(c.name)} <span class="chat-only">채팅</span><strong class="also-share">채팅과 피드에 공유</strong><span class="album-scope"> · 사진은 ${c.kind==='main'?'전체':esc(c.name)} 갤러리에 저장</span></small>
           <input hidden type="file" name="file" data-picker="visual" multiple accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm">
           <input hidden type="file" name="file" data-picker="document" multiple>
         </form>${newPollForm(true)}</section>`
@@ -148,18 +149,45 @@
     return `<div class="calendar-grid">${days.map(d=>`<section class="calendar-day"><h3>${esc(d.label)}</h3>${events.filter(e=>e.day===d.key).map(e=>`<article><strong>${esc(e.title)}</strong><span>${hour(e.start)}–${hour(e.finish)} ${e.room?'· '+esc(e.room):''}</span>${remove?button('삭제','event-remove',e.id,'inline'):''}</article>`).join('')}</section>`).join('')}</div>`;
   }
   function pollCard(p,frozen=false) {
-    const closed=frozen||Boolean(p.closes&&p.closes<new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(new Date()));
+    const closed=frozen||p.chosen!=null||Boolean(p.closes&&p.closes<new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(new Date()));
     return `<section class="panel padded poll-card"><h3>${esc(p.question)}</h3>${p.closes?`<p>마감 ${esc(p.closes)}</p>`:''}
-      <form data-form="vote" data-value="${p.id}" class="form">${p.options.map((op,i)=>`<label class="vote"><input type="radio" name="choice" value="${i}" ${p.mine===i?'checked':''} ${closed?'disabled':'required'}>${esc(op)} <span>${p.votes.find(v=>v.choice===i)?.count??0}표</span></label>`).join('')}${closed?'':'<button class="secondary">투표 저장</button>'}</form></section>`;
+      <form data-form="vote" data-value="${p.id}" class="form">${p.options.map((op,i)=>`<label class="vote"><input type="radio" name="choice" value="${i}" ${p.mine===i?'checked':''} ${closed?'disabled':'required'}>${esc(op)} <span>${p.votes.find(v=>v.choice===i)?.count??0}표</span></label>`).join('')}${closed?'':'<button class="secondary">투표 저장</button>'}</form>
+      ${p.chosen!=null?`<p>확정곡 · ${esc(p.options[p.chosen])}</p>${!frozen&&p.event?`<a class="inline" href="#/rehearsal/${p.event}">합주 연습곡 보기 →</a>`:''}`:''}</section>`;
   }
   function newPollForm(chat=false){
     const form=`<form class="form" data-form="poll">${field('question','질문','maxlength="160" required')}<label class="field">선택지 (줄마다 하나)<textarea name="options" rows="4" required></textarea></label>${field('closes','마감일','type="date"')}<button class="primary">투표 열기</button></form>`;
     if(chat)return `<dialog id="chat-poll-dialog" aria-labelledby="chat-poll-title"><header><h2 id="chat-poll-title">새 투표 만들기</h2>${button('닫기','close-chat-poll')}</header>${form}</dialog>`;
     return `<details class="panel padded"><summary>새 투표 만들기</summary>${form}</details>`;
   }
-  function pollView(polls) {
-    return `<div class="stack">${polls.map(p=>pollCard(p)).join('')||empty('등록된 투표가 없습니다.')}
-      ${newPollForm()}</div>`;
+  function pollView(polls,practice,manager,feed) {
+    const {rounds,candidates,events}=practice;
+    const vote=candidates.length>=2?`<details class="panel padded"><summary>제안곡으로 투표 만들기</summary>
+      <form class="form" data-form="song-vote">
+        <label class="field">질문<input name="question" maxlength="160" value="다음 합주에서 어떤 곡을 연주할까요?" required></label>
+        <fieldset><legend>최근 제안에서 2~8곡 선택</legend>${candidates.map(s=>`<label class="vote"><input type="checkbox" name="proposals" value="${s.post}">${esc(s.title)} · ${esc(s.artist)}</label>`).join('')}</fieldset>
+        ${field('closes','마감일','type="date"')}<button class="primary">선곡 투표 시작</button>
+        <p class="compose-error" role="alert"></p></form></details>`:`<a class="secondary" href="#/songs/share/${feed}">곡 제안하기 · 2곡부터 투표 가능</a>`;
+    function decision(p){
+      const round=rounds.find(r=>r.poll===p.id);
+      if(!round||!manager||round.chosen!=null)return '';
+      return `<details class="panel padded"><summary>결과 확인 후 연습곡 확정</summary>
+        ${events.length?`<form class="form" data-form="confirm-track" data-value="${p.id}">
+        ${select('choice','확정할 곡',[['','곡 선택'],...p.options.map((op,i)=>[i,op])]).replace('<select','<select required')}
+        ${select('event','합주 일정',events.map(e=>[e.id,e.day+' · '+hour(e.start)+' · '+e.room]))}
+        <div class="row">${field('key','키','maxlength="16" placeholder="예: D"')}${field('bpm','BPM','type="number" min="20" max="400"')}</div>
+        ${field('url','참고 링크','type="url" placeholder="https://"')}${field('notes','담당 파트와 연습 메모','maxlength="500"')}
+        <button class="primary">투표 종료 및 연습곡 확정</button><p class="compose-error" role="alert"></p></form>`:'<p>운영진이 이 팀의 합주를 먼저 편성해야 합니다.</p>'}</details>`;
+    }
+    return `<div class="stack">${vote}${newPollForm()}${polls.map(p=>pollCard(p)+decision(p)).join('')||empty('등록된 투표가 없습니다.')}</div>`;
+  }
+  export function rehearsalPage(e){
+    return `${heading(e.name+' 합주',e.day+' · '+hour(e.start)+'–'+hour(e.finish)+' · '+e.room)}
+      <div class="stack"><div class="actions"><a class="primary" href="#/channels/${e.channel}/chat">팀 채팅</a>
+      <a class="secondary" href="#/channels/${e.channel}/polls">선곡 투표</a><a class="inline" href="#/calendar">합주 일정</a></div>
+      <h2>연습곡 ${e.tracks.length}곡</h2>${e.tracks.map(t=>`<section class="panel padded">
+        <h3>${esc(t.title)} · ${esc(t.artist)}</h3><p>${esc([t.music_key,t.bpm?t.bpm+' BPM':''].filter(Boolean).join(' · '))}</p>
+        <p>${esc(t.notes)}</p><div class="actions">${t.reference?`<a class="inline" href="${esc(t.reference)}" target="_blank" rel="noopener noreferrer">참고 자료 ↗</a>`:''}
+        <a class="inline" href="#/post/${t.post}">투표 결과</a></div></section>`).join('')||empty('아직 확정된 연습곡이 없습니다. 팀 투표에서 후보곡을 확인하세요.')}</div>`;
   }
   function songItem(s,feed) {
     return `<article class="panel padded"><h3>${esc(s.title)}</h3><p>${esc(s.artist)} ${s.genre?'· '+esc(s.genre):''} ${s.difficulty?'· '+esc(s.difficulty):''}</p>${s.metadata?.parts?.length?`<p>악보 · ${esc(s.metadata.parts.join(', '))}</p>`:''}${s.metadata?.summary?`<p>${esc(s.metadata.summary)}</p>`:''}<div class="actions">

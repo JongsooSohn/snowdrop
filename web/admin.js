@@ -113,9 +113,9 @@ import { recoveryCodeForm,esc,button,field,select,checks,empty,hour } from './vi
          select('start','시작 시간',startOptions)+field('priority','같은 시간대의 편성 순서','type="number" value="0" min="0" max="99" required')+select('room','고정 합주실 (선택)',roomOptions)):'')+
         '</details><details class="practice-options"><summary>다른 기간 자동 편성</summary>'+on('autofill','기간 미리보기',`<div class="row">${field('from','시작일','type="date" required')}${field('until','종료일','type="date" required')}</div>`)+
         '<div id="schedule-preview"></div></details>'+row('기타 시간·행사 추가',eventForm(all,true))+'<a class="inline" href="#/calendar">합주시간표 열기</a>',
-      dues: `<ul class="admin-list">${dues.map(d=>`<li>${esc(d.month)} · ${esc(people.find(p=>p.id===d.person)?.name)} · ${d.amount.toLocaleString('ko-KR')}원 · ${d.paid?'납부':'미납'}</li>`).join('')}</ul>`+
+      dues: `<ul class="admin-list">${dues.map(d=>`<li>${esc(d.month)} · ${esc(people.find(p=>p.id===d.person)?.name)} · ${d.amount.toLocaleString('ko-KR')}원 · ${d.paid?'납부':'미납'}${d.linked?' · 장부 연결':''}</li>`).join('')}</ul>`+
         on('dues','회비 저장',select('person','회원',users)+field('month','귀속 월','type="month" required')+field('amount','금액','type="number" min="0" required')+
-        '<label class="consent"><input name="paid" type="checkbox">납부 완료</label>'),
+        '<label class="consent"><input name="paid" type="checkbox">납부 완료</label><label class="consent"><input name="link" type="checkbox">수납액을 장부 수입으로 기록</label><small>이미 수기로 기입했다면 선택하지 마세요. 연결 후에는 납부액 변경과 취소 시 차액이 장부에 자동 기록됩니다.</small>'),
       ledger: `<ul class="admin-list">${ledger.map(l=>`<li>${esc(l.day)} · ${esc(l.description)} · ${l.amount.toLocaleString('ko-KR')}원</li>`).join('')}</ul>`+
         on('ledger','장부 기록',field('day','날짜','type="date" required')+field('description','내용','maxlength="180" required')+
         field('amount','금액 (지출은 음수)','type="number" required')),

@@ -777,3 +777,25 @@ html:has(.photo-viewer[open]) {overflow:hidden;overscroll-behavior:none}
 .album-transfer progress{width:100%;height:.45rem;accent-color:var(--accent)}
 .album-transfer button,.backup-volumes button{justify-self:start}
 .backup-volumes{display:flex;flex-wrap:wrap;gap:.5rem}
+
+/* Shared rehearsal cues, compact enough for the channel feed. */
+.practice-link {display:flex;align-items:center;flex-wrap:wrap;gap:.28rem .6rem;padding:.68rem .82rem;margin-block:.44rem;min-height:44px;border-radius:.76rem;color:var(--ink);background:var(--soft);font-size:.9rem;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.practice-link span:first-child {font-size:.8rem;color:var(--muted);font-weight:650}
+.practice-link b {margin-inline-start:auto;font-size:1.14rem}
+.practice-link:hover,.practice-link:focus-visible {background:var(--tint);color:var(--accent)}
+.board-choice {margin-top:.85rem}
+.board-choice summary {padding:.8rem .35rem;cursor:pointer;font-weight:650}
+.board-choice[open] summary {margin-bottom:.55rem}
+.chat-audience {color:var(--muted);padding-inline:.4rem;line-height:1.55;font-size:.78rem;overflow-wrap:anywhere}
+.chat-audience .also-share,.chat-audience .album-scope,.chat-form:has([name=shared]:checked) .chat-only {display:none}
+.chat-form:has([name=shared]:checked) .also-share {color:var(--accent);display:inline}
+.chat-form:has(.upload-preview img) .album-scope {display:inline}
+.notice-inline,.archive-status {padding:.76rem .9rem;font-size:.9rem;line-height:1.6;background:var(--soft);color:var(--ink);border-radius:.7rem;overflow-wrap:anywhere}
+.archive-status {display:flex;align-items:center;flex-wrap:wrap;gap:.45rem;justify-content:space-between;margin-block:.7rem}
+.direct-proposal {margin:0 0 .65rem;min-height:44px}
+#custom-track:not([hidden]) {display:grid;gap:.65rem}
+#share-dialog {max-height:88dvh;overflow-y:auto}
+.song-card,.poll-card,.album-transfer {overflow-wrap:anywhere}
+.song-card a {min-height:44px;display:inline-flex;align-items:center}
+.panel .vote {overflow-wrap:anywhere;min-height:44px}
+@media(min-width:850px){.board-choice:not([open])>summary{display:list-item}}

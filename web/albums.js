@@ -25,7 +25,7 @@ const emit=()=>window.dispatchEvent(new Event('album-progress'));
 const key=(job,slot)=>job.id+'/'+slot;
 const describe=f=>({name:f.name,type:f.type,size:f.size});
 function assertActive(job){
-  if(job.owner!==owner||job.epoch!==epoch)throw new DOMException('Session changed','AbortError');
+  if(job.cancelled||job.owner!==owner||job.epoch!==epoch)throw new DOMException('Session changed','AbortError');
 }
 export async function setAlbumUser(id){
   if(owner===id)return;
@@ -91,7 +91,7 @@ async function thumbnail(file){
 async function request(job,path,data,put=false){
   assertActive(job);
   const result=await fetch('/api/albums/'+job.id+path,{
-    method:put?'PUT':'POST',credentials:'same-origin',signal:controller.signal,
+    method:put?'PUT':'POST',credentials:'same-origin',signal:job.stop?AbortSignal.any([controller.signal,job.stop.signal]):controller.signal,
     headers:{'Content-Type':put?'application/octet-stream':'application/json'},
     body:put?data:JSON.stringify(data)
   });
@@ -127,6 +127,8 @@ async function uploadFile(job,slot){
   await request(job,'/verify/'+slot,{});
 }
 async function transfer(job){
+  job.stop=new AbortController();
+  job.failedSlot=null;
   const state=await request(job,'',{feed:job.feed,text:job.text,shared:job.shared,files:job.files});
   if(!state.post){
     const complete=new Set(state.files.filter(f=>f.verified).map(f=>f.slot));
@@ -137,33 +139,39 @@ async function transfer(job){
       while(cursor<remaining.length&&!failure){
         const slot=remaining[cursor++];
         try{await uploadFile(job,slot);job.done++;emit();}
-        catch(error){failure??=error;}
+        catch(error){if(!failure)job.failedSlot=slot;failure??=error;}
       }
     }
     await Promise.all(Array.from({length:Math.min(remaining.length,3)},worker));
     if(failure)throw failure;
+    assertActive(job);
+    job.publishing=true;emit();
     await request(job,'/publish',{});
   }
   assertActive(job);
+  await dispose(job);
+  window.dispatchEvent(new CustomEvent('album-published',{detail:{feed:job.feed}}));
+}
+async function dispose(job){
   await job.staging;
   await dbCall('photos','readwrite',s=>job.files.forEach((_,i)=>s.delete(key(job,i)))).catch(()=>{});
   await dbCall('jobs','readwrite',s=>s.delete(job.id)).catch(()=>{});
   job.files.forEach((_,i)=>memory.delete(key(job,i)));
-  jobs.delete(job.id);emit();
-  window.dispatchEvent(new CustomEvent('album-published',{detail:{feed:job.feed}}));
+  if(jobs.get(job.id)===job)jobs.delete(job.id);emit();
 }
 async function pump(){
   if(busy)return;
   busy=true;
   try{
     for(;;){
-      const job=Array.from(jobs.values()).find(j=>j.ready&&!j.error);
+      const job=Array.from(jobs.values()).find(j=>j.ready&&!j.error&&!j.cancelled);
       if(!job)break;
       try{
         if(navigator.locks)await navigator.locks.request('snowdrop-album-'+job.id,()=>transfer(job));
         else await transfer(job);
       }catch(error){
-        if(job.epoch!==epoch)continue;
+        if(job.epoch!==epoch||job.cancelled)continue;
+        job.publishing=false;
         job.error=error.message;job.reselect=error.reselect;emit();
         if(!error.reselect&&(!error.status||error.status>=500)&&(job.retries??0)<3){
           job.retries=(job.retries??0)+1;
@@ -183,9 +191,18 @@ export function paintAlbumJobs(){
     row.className='album-transfer';progress.max=job.files.length;progress.value=job.done;
     text.textContent=(job.text?job.text+' · ':'')+'사진 '+job.done+'/'+job.files.length+'장 '+(job.error?'전송 대기':job.ready?'전송 중':'준비 중');
     row.append(text,progress);
+    if(!job.publishing){
+      const cancel=document.createElement('button');
+      cancel.type='button';cancel.className='inline';cancel.textContent='전송 취소';
+      cancel.onclick=()=>{
+        if(job.publishing||!confirm('이 사진 묶음의 전송을 취소할까요? 기기의 원본은 유지됩니다.'))return;
+        job.cancelled=true;job.stop?.abort();jobs.delete(job.id);emit();void dispose(job);
+      };
+      row.append(cancel);
+    }
     if(job.volatile){const note=document.createElement('small');note.textContent='기기 저장 공간이 부족합니다. 전송이 끝날 때까지 이 창을 열어 두세요.';row.append(note);}
     if(job.error){
-      const detail=document.createElement('small');detail.textContent=job.error;row.append(detail);
+      const detail=document.createElement('small');detail.textContent=(job.failedSlot!=null?(job.failedSlot+1)+'번 '+job.files[job.failedSlot].name+' · ':'')+job.error;row.append(detail);
       if(job.reselect){
         const input=document.createElement('input');input.type='file';input.multiple=true;input.accept='image/*';input.setAttribute('aria-label','전송할 원본 다시 선택');
         input.onchange=async()=>{
@@ -200,7 +217,7 @@ export function paintAlbumJobs(){
         };
         row.append(input);
       }else{
-        const retry=document.createElement('button');retry.type='button';retry.textContent='다시 시도';
+        const retry=document.createElement('button');retry.type='button';retry.textContent='미완료 사진 다시 시도';
         retry.onclick=()=>{job.error='';job.retries=0;emit();pump();};row.append(retry);
       }
     }

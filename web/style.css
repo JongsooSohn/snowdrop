@@ -598,6 +598,8 @@ button:not([disabled]):active,a.primary:active{transform:scale(.96)}
 .post-menu button {position:absolute;right:0;top:100%;z-index:2;white-space:nowrap}
 .timeline .post-text {font-size:var(--reading-size);line-height:var(--reading-leading);font-weight:400;color:var(--ink);max-inline-size:none;padding:.75rem 0;margin:0;white-space:pre-wrap;letter-spacing:-.012em}
 .post-text [data-action=text-more] {display:inline;background:none;border:0;color:var(--accent);font:inherit;font-weight:650;padding:.15rem .4rem}
+.archive-feed.stack {grid-template-columns:minmax(0,1fr)}
+.archive-feed .post {min-width:0}
 .post-album {min-width:0}
 .post-album.is-multiple {display:flex;gap:.45rem;overflow-x:auto;scroll-snap-type:x proximity;overscroll-behavior-x:contain;scrollbar-width:thin;padding-block:.12rem}
 .photo-open {display:block;overflow:hidden;border:0;padding:0;background:var(--soft);cursor:zoom-in;border-radius:.75rem;max-width:100%}

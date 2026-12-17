@@ -234,7 +234,7 @@ import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js'
   function archiveView(a) {
     return `${heading(a.name,'읽기 전용 · '+fmt(a.frozen)+'에 보관한 기록')}
       ${storageStatus(a.id)}${button('기록 백업 다운로드','archive-export',a.id)}
-      ${a.feeds.map(f=>`<section class="stack padded"><h2>${esc(f.name)}</h2>${f.items.filter(p=>p.shared!==0).map(p=>feedPost(p,{archive:a.id})).join('')||empty('이 피드에 보관할 글이 없습니다.')}${f.items.some(p=>p.shared===0)?`<details><summary>채팅 기록</summary>${f.items.filter(p=>p.shared===0).map(p=>chatMessage(p,a.id)).join('')}</details>`:''}</section>`).join('')}`;
+      ${a.feeds.map(f=>`<section class="stack padded archive-feed"><h2>${esc(f.name)}</h2>${f.items.filter(p=>p.shared!==0).map(p=>feedPost(p,{archive:a.id})).join('')||empty('이 피드에 보관할 글이 없습니다.')}${f.items.some(p=>p.shared===0)?`<details><summary>채팅 기록</summary>${f.items.filter(p=>p.shared===0).map(p=>chatMessage(p,a.id)).join('')}</details>`:''}</section>`).join('')}`;
   }
   function loadView() {
     const parts=location.hash.replace(/^#\/?/,'').split('/');
@@ -554,8 +554,14 @@ import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js'
         }
       },{rootMargin:'300px'});
     }
+    // The cover determines the first carousel's size. Bootstrap it from the
+    // local archive before relying on intersection geometry for the other slides.
+    const cover=root.querySelector('.archive-feed .post img[data-archive-media]');
     for(const element of root.querySelectorAll('[data-archive-media]')){
-      if(archiveObserver) archiveObserver.observe(element);
+      if(element===cover){
+        element.loading='eager';
+        void reveal(element,true).catch(failView);
+      }else if(archiveObserver) archiveObserver.observe(element);
       else void reveal(element,element.matches('img')).catch(failView);
       if(element.matches('video')) {
         element.addEventListener('play',()=>{void archiveBlob(archive.id,lookup.get(element.dataset.archiveMedia)).catch(()=>{});},{once:true});

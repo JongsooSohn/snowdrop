@@ -731,11 +731,16 @@ try {
   await mobile.context().setOffline(true);
   try{
     await mobile.getByRole('link',{name:/보관 검증팀/}).click();
-    await mobile.waitForFunction(()=>document.querySelector('img[alt="합주-0.gif"]')?.src.startsWith('blob:'));
+    await mobile.getByRole('button',{name:'기록 백업 다운로드'}).waitFor();
+    const checkArchiveSlide=async name=>{
+      const slide=mobile.getByRole('img',{name,exact:true});
+      await slide.scrollIntoViewIfNeeded();
+      await mobile.waitForFunction(name=>document.querySelector('img[alt="'+name+'"]')?.src.startsWith('blob:'),name,{timeout:10000});
+      assert.equal(await slide.evaluate(async el=>{await el.decode();return el.naturalWidth;}),1);
+    };
     // Exercise the actual image and offline export, without fetching blob URLs via connect-src.
-    const photo=mobile.getByRole('img',{name:'합주-0.gif',exact:true});
-    await photo.scrollIntoViewIfNeeded();
-    assert.equal(await photo.evaluate(async image=>{await image.decode();return image.naturalWidth;}),1);
+    await checkArchiveSlide('합주-0.gif');
+    await checkArchiveSlide('합주-1.gif');
     const download=mobile.waitForEvent('download');
     await mobile.getByRole('button',{name:'기록 백업 다운로드'}).click();
     const file=await download;

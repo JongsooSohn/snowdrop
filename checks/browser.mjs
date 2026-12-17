@@ -66,7 +66,7 @@ try {
 
   const mobile=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,colorScheme:'light'});
   async function navigate(label){
-    await mobile.locator('.site-menu summary').click();
+    await mobile.locator('.site-menu .menu-trigger').click();
     await mobile.locator('.site-menu nav').getByRole('link',{name:label,exact:true}).click();
   }
   const errors=[];
@@ -300,6 +300,16 @@ try {
   const wide=await browser.newPage({viewport:{width:1366,height:900},storageState:await mobile.context().storageState()});
   await wide.goto(origin+'/#/channels/'+team);
   await wide.getByText('다음 주 선곡 의견을 받습니다.',{exact:true}).waitFor();
+  async function checkRail(page){
+    const nav=page.getByRole('navigation',{name:'주 메뉴',exact:true});
+    await nav.waitFor();
+    assert.equal(await page.locator('.menu-trigger').isVisible(),false);
+    const rail=await nav.boundingBox(),body=await page.locator('#main').boundingBox();
+    assert.ok(rail.width>120&&rail.x+rail.width<=body.x,'Menu should be left of the content');
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'No page overflow');
+    assert.equal(await nav.locator('[aria-current=page]').count(),1);
+  }
+  await checkRail(wide);
   await wide.screenshot({path:shots+'/team-desktop.png',animations:'disabled'});
   const wideAlbum=wide.locator('#post-'+postId);
   await wideAlbum.getByRole('button',{name:'합주실.webp 크게 보기'}).click();
@@ -311,6 +321,26 @@ try {
   await wide.mouse.move(bar.x+bar.width/2,bar.y+68,{steps:6});
   await wide.mouse.up();
   await wideViewer.waitFor({state:'hidden'});
+  const primary=wide.getByRole('navigation',{name:'주 메뉴',exact:true});
+  await wide.setViewportSize({width:768,height:1024});
+  await wide.evaluate(()=>window.scrollTo(0,420));
+  await checkRail(wide);
+  assert.ok((await primary.boundingBox()).y<125);
+  await wide.screenshot({path:shots+'/team-tablet.png',animations:'disabled'});
+  await primary.getByRole('link',{name:'전체 피드'}).click();
+  await wide.getByRole('heading',{name:'전체 피드'}).waitFor();
+  await wide.getByRole('link',{name:'채팅',exact:true}).click();
+  const draft=wide.getByRole('textbox',{name:'메시지',exact:true});
+  await draft.fill('회전해도 남아야 하는 메시지');
+  await wide.setViewportSize({width:599,height:844});
+  await primary.waitFor({state:'hidden'});
+  await wide.locator('.menu-trigger').click();
+  await primary.waitFor();
+  await wide.setViewportSize({width:600,height:900});
+  await checkRail(wide);
+  await wide.setViewportSize({width:390,height:844});
+  await primary.waitFor({state:'hidden'});
+  assert.equal(await draft.inputValue(),'회전해도 남아야 하는 메시지');
   await wide.close();
   await mobile.locator('#next').scrollIntoViewIfNeeded();
   await mobile.getByText('합주 이야기 1',{exact:true}).waitFor();
@@ -350,7 +380,7 @@ try {
   assert.equal(setPortrait.fit,'cover');
   assert.equal((await thumbnail('묶음 가로')).position,'50% 50%');
   await mobile.getByRole('link',{name:'동호회 일정',exact:true}).waitFor();
-  await mobile.locator('.site-menu summary').click();
+  await mobile.locator('.site-menu .menu-trigger').click();
   const menu=mobile.getByRole('navigation',{name:'주 메뉴'});
   assert.equal((await menu.locator('[aria-current=page]').innerText()).trim(),'전체 피드');
   assert.equal(await menu.getByRole('link',{name:'운영 관리'}).count(),0);
@@ -453,6 +483,14 @@ try {
   await staffMobile.getByRole('button',{name:'자동 채우기 미리보기'}).waitFor();
   assert.ok(await staffMobile.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
   const board=staffMobile.getByRole('table',{name:'주간 합주실 배정'});
+  await board.waitFor();
+  for(const width of [600,768,1024,1280]){
+    await staffMobile.setViewportSize({width,height:900});
+    await checkRail(staffMobile);
+    assert.ok(await board.isVisible());
+    if(width===768)await staffMobile.screenshot({path:shots+'/staff-tablet.png',animations:'disabled'});
+  }
+  await staffMobile.setViewportSize({width:390,height:844});
   await board.getByRole('button',{name:/빈칸에 합주 추가/}).first().click();
   const slot=staffMobile.getByRole('dialog',{name:'빈칸에 합주 추가'});
   await slot.getByLabel('합주 팀').selectOption(String(team));
@@ -483,13 +521,13 @@ try {
   await ballot.getByRole('radio',{name:/토/}).check();
   await ballot.getByRole('button',{name:'투표 저장'}).click();
   await ballot.getByText('1표',{exact:true}).waitFor();
-  await mobile.locator('.site-menu summary').click();
+  await mobile.locator('.site-menu .menu-trigger').click();
   assert.equal(await mobile.locator('.site-menu nav').getByRole('link',{name:'어라운드'}).count(),1);
   assert.equal(await mobile.locator('.site-menu nav').getByRole('link',{name:'도파민즈'}).count(),0);
   await post('/channels/'+partner+'/members',{person:person.id});
   await post('/channels/'+third+'/members',{person:person.id});
   await mobile.reload();
-  await mobile.locator('.site-menu summary').click();
+  await mobile.locator('.site-menu .menu-trigger').click();
   for(const name of ['어라운드','도파민즈','모노그램'])await mobile.locator('.site-menu nav').getByRole('link',{name,exact:true}).waitFor();
   const joined=await post('/chat/'+partnerFeed,{text:'가입 후 팀 피드',shared:true});
   const joinedTimeline=await memberGet('/timeline');

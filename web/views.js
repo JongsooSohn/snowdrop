@@ -62,9 +62,16 @@
         ...(active&&user.role==='admin'?[link('admin','운영 관리',view==='admin','admin')]:[])]),
     ].join('');
     const label=view==='channel'&&!home&&currentChannel?currentChannel.name:'메뉴';
-    return `<header class="mast member-mast"><a class="brand" href="#/home">Snowdrop</a>
-      <details class="site-menu"><summary aria-label="주 메뉴 · ${esc(label)}"><b>${esc(label)}</b><span aria-hidden="true">⌄</span></summary><nav aria-label="주 메뉴">${menu}</nav></details></header>
-      <div class="member-layout wrap${channelPage?' channel-page':''}"><main class="member-content" id="main">${content}</main></div>`;
+    return `<div class="member-shell">
+      <header class="mast member-mast">
+        <a class="brand" href="#/home">Snowdrop</a>
+        <div class="site-menu">
+          <button type="button" class="menu-trigger" aria-label="주 메뉴 · ${esc(label)}" aria-controls="primary-menu" aria-expanded="false"><b>${esc(label)}</b><span aria-hidden="true">⌄</span></button>
+          <nav id="primary-menu" aria-label="주 메뉴">${menu}</nav>
+        </div>
+      </header>
+      <div class="member-layout wrap${channelPage?' channel-page':''}"><main class="member-content" id="main">${content}</main></div>
+    </div>`;
   }
   const glyphs={
     like:'<path d="M20 5c-2.3-2-5.4-1.3-8 1.4C9.4 3.7 6.3 3 4 5c-3 2.8-2.1 6 .3 8.6L12 21l7.7-7.4C22.1 11 23 7.8 20 5Z"/>',

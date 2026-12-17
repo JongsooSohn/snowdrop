@@ -717,18 +717,17 @@ html:has(.photo-viewer[open]) {overflow:hidden;overscroll-behavior:none}
 .member-layout.wrap {display:block}
 .member-content {padding-bottom:2rem}
 .member-mast .site-menu {position:relative;margin:0;min-width:0}
-.site-menu summary {display:flex;align-items:center;gap:.5rem;padding:.55rem .85rem;min-height:2.75rem;border-radius:.8rem;background:var(--soft);color:var(--ink);cursor:pointer;font-weight:650;list-style:none;overflow-wrap:anywhere}
-.site-menu summary b {max-width:min(40vw,15rem);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:inherit}
-.site-menu summary span {transition:transform .18s ease-out}
-.site-menu summary::-webkit-details-marker {display:none}
-.site-menu[open] summary span {transform:rotate(180deg)}
-.member-mast .site-menu:not([open]) nav {display:none}
+.site-menu .menu-trigger {display:flex;align-items:center;gap:.5rem;padding:.55rem .85rem;min-height:44px;border:0;border-radius:.8rem;background:var(--soft);color:var(--ink);cursor:pointer;font-weight:650;max-width:100%}
+.menu-trigger b {max-width:min(40vw,15rem);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:inherit}
+.menu-trigger span {transition:transform .18s ease-out}
+.menu-trigger[aria-expanded=true] span {transform:rotate(180deg)}
 .member-mast .site-menu nav {
   position:absolute;top:calc(100% + .45rem);right:0;width:min(16.5rem,calc(100vw - 2.5rem));
   max-height:calc(100dvh - 6rem);overflow:auto;overscroll-behavior:contain;
   display:grid;grid-template-columns:minmax(0,1fr);gap:.28rem;background:var(--panel);border-radius:1.1rem;
   border:1px solid var(--line);box-shadow:0 14px 48px rgb(20 27 47 / .16);padding:.62rem
 }
+.member-mast .menu-trigger[aria-expanded=false] + nav {display:none}
 .menu-group strong {margin-top:.32rem}
 .site-menu nav a {display:flex;align-items:center;gap:.7rem;min-height:44px;padding:.62rem .7rem;border-radius:.72rem;overflow-wrap:anywhere;color:var(--ink);font-weight:630;font-size:.94rem}
 .site-menu nav a>svg {flex:none}
@@ -736,7 +735,7 @@ html:has(.photo-viewer[open]) {overflow:hidden;overscroll-behavior:none}
 .site-menu nav a:not([aria-current]) :is(.nav-icon,svg) {color:var(--muted)}
 .site-menu nav a:hover {background:var(--soft)}
 @media(prefers-reduced-motion:no-preference) {
-  .site-menu[open] nav {animation:menu-in .19s cubic-bezier(.22,1,.36,1);transform-origin:top right}
+  .menu-trigger[aria-expanded=true] + nav {animation:menu-in .19s cubic-bezier(.22,1,.36,1);transform-origin:top right}
   @keyframes menu-in {from {opacity:0;transform:translateY(-6px) scale(.98)}}
 }
 .accessible-title {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;margin:0;padding:0}
@@ -804,7 +803,7 @@ html:has(.photo-viewer[open]) {overflow:hidden;overscroll-behavior:none}
   .channel-page .stream-tabs .manage-gear {min-width:44px;position:sticky;right:0;background:var(--panel)}
   .channel-page .stream-tabs .manage-gear[aria-current] {background:var(--brand)}
   .member-mast .site-menu {max-width:calc(100% - 8.3rem)}
-  .site-menu summary {padding-inline:.7rem}
+  .site-menu .menu-trigger {padding-inline:.7rem}
 }
 
 .chat-pane #older-chat[hidden] {display:none}
@@ -847,3 +846,53 @@ html:has(.photo-viewer[open]) {overflow:hidden;overscroll-behavior:none}
 .gallery-item a {font-size:.78rem;color:var(--muted);padding:.34rem;text-align:center}
 .album-transfer img {width:3.5rem;height:3.5rem;object-fit:cover;border-radius:.45rem}
 .source-chat {padding:1rem;margin-block:.7rem;border-radius:1rem;background:var(--soft)}
+
+/* One navigation tree. At tablet widths the mast becomes a sticky rail. */
+@media (min-width:600px) {
+  .member-shell {
+    display:grid;grid-template-columns:clamp(10.5rem,22vw,14.5rem) minmax(0,1fr);
+    align-items:start;column-gap:clamp(1rem,3.5vw,3.25rem);
+    width:min(calc(100% - clamp(2rem,6vw,5rem)),75rem);margin-inline:auto;
+  }
+  .member-shell .member-layout.wrap {width:100%;margin:0;min-width:0}
+  .member-shell .member-content {padding-block:1.4rem 3rem}
+  .member-shell .mast.member-mast {
+    position:sticky;top:0;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;
+    min-width:0;max-height:100vh;max-height:100dvh;gap:1.1rem;padding:1.4rem 0 1rem;background:transparent;
+  }
+  .member-mast .brand {flex:none;align-self:flex-start;padding-inline:.65rem;line-height:1.3;font-size:clamp(1.6rem,2.35vw,2rem)}
+  .member-shell .member-mast .site-menu {min-height:0;max-width:none;margin:0;display:flex;flex-direction:column}
+  .site-menu .menu-trigger {display:none}
+  .member-mast .site-menu #primary-menu {
+    display:grid;position:static;width:100%;max-height:none;min-height:0;padding:4px;gap:.6rem;
+    background:none;box-shadow:none;border:0;border-radius:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;
+  }
+  .site-menu nav a {padding:.72rem .65rem;line-height:1.35}
+  .site-menu nav a>span:not(.nav-icon) {min-width:0}
+  .site-menu nav a[aria-current] {font-weight:750}
+  .menu-group strong {padding-bottom:.35rem}
+  .channel-page .stream-tabs {margin-top:0}
+}
+@media (min-width:600px) and (max-width:1099px) {
+  /* Keep one rail on tablets so the timetable has room for all three studios. */
+  .ops-layout {display:block}
+  .ops-menu {display:none}
+  .ops-directory {grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr))}
+  .member-shell .ops-body {padding:.85rem}
+  .member-shell .finder-track {grid-template-columns:auto minmax(0,1fr);gap:.6rem;padding:.85rem}
+  .member-shell .finder-track .track-actions {grid-column:2;justify-content:flex-start}
+  .member-shell .finder-filters {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (min-width:600px) and (max-width:900px) {
+  .member-shell {grid-template-columns:clamp(156px,24vw,196px) minmax(0,1fr);column-gap:1rem;width:calc(100% - 1.75rem)}
+  .member-shell .mast.member-mast {gap:.7rem}
+  .member-mast .brand {padding-inline:.4rem;font-size:clamp(23px,3.25vw,1.6rem)}
+  .member-mast .site-menu nav a {padding-inline:.42rem;gap:.4rem;font-size:min(.93rem,17px)}
+  .member-mast .menu-group strong {padding-inline:.42rem}
+  .member-mast .site-menu nav a>.menu-check {width:1rem;height:1rem}
+  .site-menu nav a>svg,.site-menu nav a>.nav-icon {width:17px;height:17px}
+  .member-shell .ops-directory {grid-template-columns:1fr;gap:.8rem}
+  .member-shell .calendar-grid {grid-template-columns:1fr}
+  .member-shell .calendar-day {min-height:auto}
+  .member-shell .calendar-day:has(>h3:only-child) {display:none}
+}

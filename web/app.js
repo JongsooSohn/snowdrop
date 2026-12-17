@@ -786,8 +786,12 @@ import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js'
       })().catch(failView);
       return;
     }
-    const menu=root.querySelector('.site-menu[open]');
-    if(menu&&(!menu.contains(event.target)||event.target.closest('nav a'))) menu.open=false;
+    const trigger=event.target.closest('.menu-trigger');
+    if(trigger){
+      trigger.setAttribute('aria-expanded',String(trigger.getAttribute('aria-expanded')!=='true'));
+      return;
+    }
+    if(!event.target.closest('.site-menu')||event.target.closest('.site-menu nav a'))closeMenu();
     const clicked=event.target.closest('[data-action]');
     if(!clicked)return;
     event.preventDefault();
@@ -839,7 +843,27 @@ import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js'
     clicked.disabled=true;
     void action(clicked.dataset.action,clicked.dataset.value).catch(failView).finally(()=>clicked.disabled=false);
   });
+  function closeMenu(restoreFocus=false){
+    const trigger=root.querySelector('.menu-trigger[aria-expanded="true"]');
+    if(!trigger)return;
+    trigger.setAttribute('aria-expanded','false');
+    if(restoreFocus)trigger.focus({preventScroll:true});
+  }
+  // Change the shell without remounting the active page or clearing drafts.
+  matchMedia('(min-width:600px)').addEventListener('change',({matches})=>{
+    const menu=root.querySelector('.site-menu');
+    if(!menu)return;
+    closeMenu();
+    if(menu.contains(document.activeElement)){
+      const focus=matches?menu.querySelector('[aria-current],a'):menu.querySelector('.menu-trigger');
+      focus?.focus({preventScroll:true});
+    }
+  });
+  document.addEventListener('focusin',event=>{
+    if(!event.target.closest('.site-menu'))closeMenu();
+  });
   document.addEventListener('pointerdown',event=>{
+    if(!event.target.closest('.site-menu'))closeMenu();
     const tray=byId('chat-tools');
     if(tray&&!tray.inert&&!event.target.closest('#chat-tools,.chat-plus'))setChatTools(tray.closest('form'),false);
   });
@@ -849,8 +873,7 @@ import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js'
       const form=tray.closest('form');
       setChatTools(form,false);form.querySelector('.chat-plus').focus();return;
     }
-    const menu=root.querySelector('.site-menu[open]');
-    if(menu&&event.key==='Escape'){menu.open=false;menu.querySelector('summary').focus();}
+    if(event.key==='Escape')closeMenu(true);
   });
   root.addEventListener('input',event=>{
     const form=event.target.closest('form[data-form="chat"]');

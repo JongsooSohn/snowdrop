@@ -269,13 +269,16 @@ import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js'
     }
     fit();
     viewport?.addEventListener('resize',fit);
-    let follow=true;
+    let follow=true, end=0;
     function track(){
-      follow=scroll.scrollHeight-scroll.scrollTop-scroll.clientHeight<80;
+      // A pending scroll event may fire after a photo expands, before ResizeObserver.
+      // Only update the reader's position against the last settled layout.
+      if(end===scroll.scrollHeight-scroll.clientHeight)follow=end-scroll.scrollTop<80;
     }
     scroll.addEventListener('scroll',track,{passive:true});
     const resize=new ResizeObserver(()=>{
-      if(follow)scroll.scrollTop=scroll.scrollHeight;
+      end=scroll.scrollHeight-scroll.clientHeight;
+      if(follow)scroll.scrollTop=end;
     });
     // Cover composer growth, delayed image decoding and changes to pending uploads.
     for(const element of [scroll,log,byId('album-outbox')])resize.observe(element);

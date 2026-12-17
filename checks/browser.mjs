@@ -206,6 +206,23 @@ try {
   const incomingBox=await incoming.locator('.chat-bubble').boundingBox();
   const outgoingBox=await sentAlbum.locator('.chat-bubble').boundingBox();
   assert.ok(incomingBox.x<outgoingBox.x);
+  // The latest album stays in view when the keyboard shrinks the message area.
+  await mobile.setViewportSize({width:390,height:380});
+  await checkChatFit(mobile);
+  await mobile.waitForFunction(()=>{
+    const list=document.querySelector('.chat-scroll');
+    return list.scrollHeight>list.clientHeight+80 && list.scrollHeight-list.clientHeight-list.scrollTop<=1;
+  },null,{timeout:5000});
+  const historyList=mobile.locator('.chat-scroll');
+  await historyList.evaluate(el=>new Promise(resolve=>{
+    el.addEventListener('scroll',()=>resolve(),{once:true});
+    el.scrollTop=0;
+  }));
+  await mobile.setViewportSize({width:390,height:340});
+  await checkChatFit(mobile);
+  assert.equal(await historyList.evaluate(el=>el.scrollTop),0,'Preserve older messages while reading');
+  await mobile.setViewportSize({width:390,height:844});
+  await checkChatFit(mobile);
   assert.equal(await dialog.getByLabel('피드로 보내기').isChecked(),false);
   await dialog.getByLabel('메시지',{exact:true}).fill('합주 자료');
   await plus.click();

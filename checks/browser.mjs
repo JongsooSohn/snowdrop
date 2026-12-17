@@ -532,6 +532,12 @@ try {
   staffMobile.once('dialog',d=>d.accept());
   await staffMobile.getByRole('button',{name:'투표 종료 및 연습곡 확정'}).click();
   await staffMobile.getByRole('heading',{name:'연습곡 1곡'}).waitFor();
+  assert.equal(await staffMobile.getByRole('link',{name:'팀 채팅',exact:true}).getAttribute('href'),'#/channels/'+team+'/chat');
+  const clubEvent=await post('/events',{channel:session.channels.find(c=>c.kind==='main').id,title:'동호회 리허설',day:'2099-11-08',kind:'rehearsal',start:1200,finish:1320,room:'H'});
+  await staffMobile.goto(origin+'/#/rehearsal/'+clubEvent.id);
+  const clubChat=staffMobile.getByRole('link',{name:'전체 회원 채팅',exact:true});
+  await clubChat.waitFor();
+  assert.equal(await clubChat.getAttribute('href'),'#/home/chat');
   await staffMobile.close();
   // Interrupt the 44th original once. Verified files must not be sent again.
   const batchTeam=(await post('/admin/channels',{name:'보관 검증팀',kind:'team'})).id;

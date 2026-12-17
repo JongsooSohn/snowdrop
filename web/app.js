@@ -372,7 +372,7 @@ import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js'
         <div class="actions"><a class="secondary" href="${base}/gallery">갤러리</a><a class="primary" href="${base}/chat/${item.feed}">채팅 이어가기</a></div>`,item.channel);
     } else if(view.name==='rehearsal'){
       const e=await read('/rehearsals/'+view.id);
-      if(token===renderVersion)memberContent(user,'calendar',rehearsalPage(e));
+      if(token===renderVersion)memberContent(user,'calendar',rehearsalPage(e,channels.find(c=>c.id===e.channel)?.kind));
     } else if(view.name==='post'){
       const post=await read('/posts/'+view.id+'?preview=1');
       if(token!==renderVersion)return;

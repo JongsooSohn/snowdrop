@@ -176,18 +176,20 @@
         ${select('event','합주 일정',events.map(e=>[e.id,e.day+' · '+hour(e.start)+' · '+e.room]))}
         <div class="row">${field('key','키','maxlength="16" placeholder="예: D"')}${field('bpm','BPM','type="number" min="20" max="400"')}</div>
         ${field('url','참고 링크','type="url" placeholder="https://"')}${field('notes','담당 파트와 연습 메모','maxlength="500"')}
-        <button class="primary">투표 종료 및 연습곡 확정</button><p class="compose-error" role="alert"></p></form>`:'<p>운영진이 이 팀의 합주를 먼저 편성해야 합니다.</p>'}</details>`;
+        <button class="primary">투표 종료 및 연습곡 확정</button><p class="compose-error" role="alert"></p></form>`:'<p>운영진이 이 채널의 합주를 먼저 편성해야 합니다.</p>'}</details>`;
     }
     return `<div class="stack">${vote}${newPollForm()}${polls.map(p=>pollCard(p)+decision(p)).join('')||empty('등록된 투표가 없습니다.')}</div>`;
   }
-  export function rehearsalPage(e){
+  export function rehearsalPage(e,kind){
+    const route=kind==='main'?'#/home':'#/channels/'+e.channel;
+    const chatLabel=kind==='main'?'전체 회원 채팅':kind==='team'?'팀 채팅':'채널 채팅';
     return `${heading(e.name+' 합주',e.day+' · '+hour(e.start)+'–'+hour(e.finish)+' · '+e.room)}
-      <div class="stack"><div class="actions"><a class="primary" href="#/channels/${e.channel}/chat">팀 채팅</a>
-      <a class="secondary" href="#/channels/${e.channel}/polls">선곡 투표</a><a class="inline" href="#/calendar">합주 일정</a></div>
+      <div class="stack"><div class="actions"><a class="primary" href="${route}/chat">${chatLabel}</a>
+      <a class="secondary" href="${route}/polls">선곡 투표</a><a class="inline" href="#/calendar">합주 일정</a></div>
       <h2>연습곡 ${e.tracks.length}곡</h2>${e.tracks.map(t=>`<section class="panel padded">
         <h3>${esc(t.title)} · ${esc(t.artist)}</h3><p>${esc([t.music_key,t.bpm?t.bpm+' BPM':''].filter(Boolean).join(' · '))}</p>
         <p>${esc(t.notes)}</p><div class="actions">${t.reference?`<a class="inline" href="${esc(t.reference)}" target="_blank" rel="noopener noreferrer">참고 자료 ↗</a>`:''}
-        <a class="inline" href="#/post/${t.post}">투표 결과</a></div></section>`).join('')||empty('아직 확정된 연습곡이 없습니다. 팀 투표에서 후보곡을 확인하세요.')}</div>`;
+        <a class="inline" href="#/post/${t.post}">투표 결과</a></div></section>`).join('')||empty('아직 확정된 연습곡이 없습니다. 선곡 투표에서 후보곡을 확인하세요.')}</div>`;
   }
   function songItem(s,feed) {
     return `<article class="panel padded"><h3>${esc(s.title)}</h3><p>${esc(s.artist)} ${s.genre?'· '+esc(s.genre):''} ${s.difficulty?'· '+esc(s.difficulty):''}</p>${s.metadata?.parts?.length?`<p>악보 · ${esc(s.metadata.parts.join(', '))}</p>`:''}${s.metadata?.summary?`<p>${esc(s.metadata.summary)}</p>`:''}<div class="actions">

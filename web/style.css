@@ -610,7 +610,14 @@ button:not([disabled]):active,a.primary:active{transform:scale(.96)}
 .post .post-album.is-multiple .photo-open img,.post .post-album.is-multiple video {height:100%;object-fit:cover;max-height:none}
 .post-album.is-multiple video {max-width:min(62%,13rem)}
 /* A single frame per set. Keep the original aspect in the full-screen viewer. */
-.post .photo-set {width:min(100%,var(--frame-width,1080px),max(320px,calc(78svh * var(--frame-ratio,1))));margin-inline:auto}
+.post .photo-set {
+  --photo-width:min(100%,var(--frame-width,1080px),max(320px,calc(78svh * var(--frame-ratio,1))));
+  width:var(--photo-width);margin-inline:auto
+}
+@media (min-width:1100px) {
+  /* Scale the resolved frame so portrait and landscape heights both shrink by 40%. */
+  .timeline .post .photo-set {width:calc(var(--photo-width) * .6)}
+}
 .photo-set.is-multiple {scroll-snap-type:x mandatory}
 .post-album.photo-set > :is(.photo-open,img.post-media) {
   flex:0 0 100%;width:100%;aspect-ratio:var(--frame-ratio,1);height:auto;max-height:none;

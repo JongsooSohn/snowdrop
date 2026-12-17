@@ -382,7 +382,22 @@ try {
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'No page overflow');
     assert.equal(await nav.locator('[aria-current=page]').count(),1);
   }
+  async function checkFeedPhotoScale(scale){
+    for(const name of ['합주 사진','기타.webp']){
+      const frame=await wide.getByRole('img',{name,exact:true}).evaluate(async img=>{
+        await img.decode();
+        const post=img.closest('article');
+        const content=post.querySelector('.post-text').getBoundingClientRect().width;
+        const {width,height}=img.getBoundingClientRect();
+        return {width,height,content};
+      });
+      // Both 3:2 fixtures fit the content width at these viewport sizes.
+      assert.ok(Math.abs(frame.height-frame.content*2/3*scale)<1,name+' height '+JSON.stringify(frame));
+      assert.ok(Math.abs(frame.width-frame.height*1.5)<1,name+' keeps its aspect ratio');
+    }
+  }
   await checkRail(wide);
+  await checkFeedPhotoScale(.6);
   await wide.screenshot({path:shots+'/team-desktop.png',animations:'disabled'});
   const wideAlbum=wide.locator('#post-'+postId);
   await wideAlbum.getByRole('button',{name:'합주실.webp 크게 보기'}).click();
@@ -396,6 +411,7 @@ try {
   await wideViewer.waitFor({state:'hidden'});
   const primary=wide.getByRole('navigation',{name:'주 메뉴',exact:true});
   await wide.setViewportSize({width:768,height:1024});
+  await checkFeedPhotoScale(1);
   await wide.evaluate(()=>window.scrollTo(0,420));
   await checkRail(wide);
   assert.ok((await primary.boundingBox()).y<125);

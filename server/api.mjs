@@ -176,7 +176,7 @@ export function createApi(db, config) {
       if (selected && !db.one('SELECT id FROM recruitment WHERE id=? AND published=1',selected.id)) fail(409,'이 모집은 종료되었습니다.');
       if (db.one('SELECT id FROM people WHERE email=?',email)) fail(409,'이미 등록된 이메일입니다.');
       const id=changedId(db.run('INSERT INTO people(email,name,password,application,settings) VALUES(?,?,?,?,?)',
-        email,name,password,JSON.stringify(application),JSON.stringify({theme:'dark',font:'normal'})));
+        email,name,password,JSON.stringify(application),JSON.stringify({theme:'light',font:'normal'})));
       if (invited) activateOwner(db,id);
       return id;
     });
@@ -227,8 +227,10 @@ export function createApi(db, config) {
     return {okay:true};
   });
   post('/preferences','signed',({body,user}) => {
-    const channelTheme=body.channelTheme??JSON.parse(user.settings).channelTheme??'light';
-    const settings = {channelTheme:choice(channelTheme,['light','inherit']),theme:choice(body.theme,['system','dark','light']),font:choice(body.font,['small','normal','large','largest'])};
+    const settings = {
+      theme:choice(body.theme,['system','dark','light']),
+      font:choice(body.font,['small','normal','large','largest'])
+    };
     db.run('UPDATE people SET settings=? WHERE id=?',JSON.stringify(settings),user.id);
     return settings;
   });

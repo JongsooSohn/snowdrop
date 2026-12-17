@@ -123,23 +123,154 @@ export function openPhoto(control){
   const dialog=document.createElement('dialog');
   dialog.className='photo-viewer';
   dialog.setAttribute('aria-label','사진 크게 보기');
-  dialog.innerHTML='<header><span aria-live="polite"></span><button type="button" aria-label="사진 닫기" autofocus>×</button></header><img alt=""><footer><button type="button" aria-label="이전 사진">‹</button><p></p><button type="button" aria-label="다음 사진">›</button></footer>';
-  const [close,prev,next]=dialog.querySelectorAll('button');
-  function show(){
-    const photo=photos[index],image=dialog.querySelector('img');
-    image.src=photo.dataset.original||photo.currentSrc||photo.src;image.alt=photo.alt;
-    dialog.querySelector('header span').textContent=(index+1)+' / '+photos.length;
-    dialog.querySelector('footer p').textContent=photo.alt;
-    prev.disabled=index===0;next.disabled=index===photos.length-1;
+  dialog.innerHTML=`
+    <div class="photo-sheet">
+      <header>
+        <span aria-live="polite"></span>
+        <button type="button" aria-label="사진 닫기" autofocus>×</button>
+      </header>
+      <div class="photo-stage"></div>
+      <footer>
+        <button type="button" class="photo-handle" aria-label="아래로 끌어 닫기"></button>
+        <button type="button" class="photo-prev" aria-label="이전 사진">‹</button>
+        <p></p>
+        <button type="button" class="photo-next" aria-label="다음 사진">›</button>
+      </footer>
+    </div>`;
+  const sheet=dialog.querySelector('.photo-sheet');
+  const stage=dialog.querySelector('.photo-stage');
+  const prev=dialog.querySelector('.photo-prev'),next=dialog.querySelector('.photo-next');
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+  const count=dialog.querySelector('header span');
+  const caption=dialog.querySelector('footer p');
+  prev.hidden=next.hidden=photos.length===1;
+
+  function show(direction=0){
+    const photo=photos[index],image=new Image();
+    image.alt=photo.alt;
+    image.draggable=false;
+    function fit(source){
+      if(source.naturalHeight)image.style.setProperty('--photo-ratio',source.naturalWidth/source.naturalHeight);
+    }
+    fit(photo);
+    image.onload=()=>fit(image);
+    image.src=photo.currentSrc||photo.src;
+    stage.replaceChildren(image);
+    // Keep the preview visible while the private original is loading.
+    if(photo.dataset.original&&new URL(photo.dataset.original,document.baseURI).href!==image.src){
+      const full=new Image();
+      full.alt=photo.alt;
+      full.draggable=false;
+      full.onload=()=>{
+        if(image.parentNode!==stage)return;
+        full.style.setProperty('--photo-ratio',full.naturalWidth/full.naturalHeight);
+        image.replaceWith(full);
+      };
+      full.src=photo.dataset.original;
+    }
+    count.textContent=(index+1)+' / '+photos.length;
+    caption.textContent=photo.alt;
+    prev.disabled=index===0;
+    next.disabled=index===photos.length-1;
+    if(direction&&!reduced.matches){
+      stage.animate([{transform:'translateX('+direction*36+'px)',opacity:.55},{transform:'none',opacity:1}],
+        {duration:200,easing:'cubic-bezier(.2,.75,.25,1)'});
+    }
   }
-  function move(offset){index=Math.min(photos.length-1,Math.max(0,index+offset));show();}
-  prev.onclick=()=>move(-1);next.onclick=()=>move(1);close.onclick=()=>dialog.close();
-  dialog.onkeydown=e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();move(e.key==='ArrowLeft'?-1:1);}};
-  let touchX,touchY;
-  dialog.ontouchstart=e=>{touchX=e.touches[0].clientX;touchY=e.touches[0].clientY;};
-  dialog.ontouchend=e=>{const dx=e.changedTouches[0].clientX-touchX,dy=e.changedTouches[0].clientY-touchY;if(Math.abs(dx)>55&&Math.abs(dx)>Math.abs(dy)*1.5)move(dx<0?1:-1);};
-  dialog.onclose=()=>{dialog.remove();control.focus({preventScroll:true});};
-  document.getElementById('app').append(dialog);show();dialog.showModal();
+  function move(direction){
+    const target=index+direction;
+    if(target<0||target>=photos.length)return;
+    index=target;
+    show(direction);
+  }
+  prev.onclick=()=>move(-1);
+  next.onclick=()=>move(1);
+  dialog.onkeydown=event=>{
+    if(event.key==='ArrowLeft'||event.key==='ArrowRight'){
+      event.preventDefault();
+      move(event.key==='ArrowLeft'?-1:1);
+    }
+  };
+
+  // Accumulate small trackpad deltas and ignore momentum after a step.
+  let distance=0,lastWheel=-Infinity,lastStep=-Infinity,sign=0;
+  dialog.addEventListener('wheel',event=>{
+    if(event.ctrlKey||event.metaKey)return;
+    event.preventDefault();
+    const delta=Math.abs(event.deltaX)>Math.abs(event.deltaY)?event.deltaX:event.deltaY;
+    if(!delta||photos.length===1)return;
+    const now=event.timeStamp,dir=Math.sign(delta);
+    const fresh=dir!==sign||now-lastWheel>115;
+    lastWheel=now;
+    if(fresh){sign=dir;distance=0;lastStep=-Infinity;}
+    if(now-lastStep<210||(!fresh&&Math.abs(delta)<10&&lastStep!==-Infinity))return;
+    distance+=Math.abs(delta)*(event.deltaMode===1?16:event.deltaMode===2?stage.clientHeight:1);
+    if(distance<28)return;
+    distance=0;lastStep=now;
+    move(dir);
+  },{passive:false});
+
+  let drag=null,ignoreTap=false,closing=false;
+  function dismiss(){
+    if(closing)return;
+    closing=true;
+    if(reduced.matches){dialog.close();return;}
+    const effect=sheet.animate([
+      {transform:sheet.style.transform||'none',opacity:1},
+      {transform:'translateY(100%)',opacity:0}
+    ],{duration:210,easing:'cubic-bezier(.4,0,1,1)',fill:'forwards'});
+    effect.onfinish=()=>dialog.close();
+  }
+  function resetDrag(){
+    drag=null;
+    const element=sheet.style.transform?sheet:stage;
+    const transform=element.style.transform;
+    element.style.removeProperty('transform');
+    if(transform&&!reduced.matches)element.animate([{transform},{transform:'none'}],{duration:155,easing:'ease-out'});
+  }
+  dialog.onpointerdown=event=>{
+    if(!event.isPrimary){ignoreTap=true;resetDrag();return;}
+    ignoreTap=false;
+    if(event.button!==0||closing||event.target.closest('button:not(.photo-handle)'))return;
+    drag={id:event.pointerId,x:event.clientX,y:event.clientY,bar:!!event.target.closest('footer'),axis:null};
+  };
+  dialog.onpointermove=event=>{
+    if(!drag||drag.id!==event.pointerId)return;
+    const dx=event.clientX-drag.x,dy=event.clientY-drag.y;
+    if(!drag.axis){
+      if(Math.max(Math.abs(dx),Math.abs(dy))<6)return;
+      ignoreTap=true;
+      drag.axis=drag.bar||Math.abs(dy)>Math.abs(dx)?'y':'x';
+      dialog.setPointerCapture(event.pointerId);
+    }
+    if(drag.axis==='y')sheet.style.transform='translateY('+Math.max(0,dy)+'px)';
+    else if(photos.length>1)stage.style.transform='translateX('+dx*.65+'px)';
+  };
+  dialog.onpointerup=event=>{
+    if(!drag||drag.id!==event.pointerId)return;
+    const dx=event.clientX-drag.x,dy=event.clientY-drag.y;
+    if(drag.axis==='y'&&dy>=(drag.bar?32:75)){
+      drag=null;dismiss();return;
+    }
+    if(drag.axis==='x'&&Math.abs(dx)>=38){
+      drag=null;stage.style.removeProperty('transform');move(dx<0?1:-1);
+    }else resetDrag();
+  };
+  dialog.onpointercancel=dialog.onlostpointercapture=event=>{
+    if(event.pointerId===drag?.id)resetDrag();
+  };
+  dialog.onclick=event=>{
+    if(ignoreTap&&event.detail){ignoreTap=false;return;}
+    if(event.target.closest('img,.photo-prev,.photo-next'))return;
+    dismiss();
+  };
+  dialog.onclose=()=>{
+    dialog.remove();
+    if(control.isConnected)control.focus({preventScroll:true});
+  };
+  document.getElementById('app').append(dialog);
+  show();
+  dialog.showModal();
 }
 
 async function loadReplies(region,id,before){

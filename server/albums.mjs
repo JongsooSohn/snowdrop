@@ -1,4 +1,5 @@
 import {session} from './auth.mjs';
+import {checkImage} from './photo-size.mjs';
 import {createHash,timingSafeEqual,createHmac} from 'node:crypto';
 import {channelAccess} from './community.mjs';
 import {fail,text,integer} from './validation.mjs';
@@ -8,11 +9,6 @@ const uuid='/([a-f0-9-]{36})', index='/([0-9]+)';
 const digest=data=>createHash('sha256').update(data).digest('hex');
 const hash=value=>{if(typeof value!=='string'||!/^[a-f0-9]{64}$/.test(value))fail(400,'체크섬을 확인해 주세요.');return value;};
 const types=['image/jpeg','image/png','image/webp','image/gif'];
-function checkImage(bytes,mime){
-  const h=Buffer.from(bytes.subarray(0,16)).toString('hex');
-  const ok={'image/jpeg':h.startsWith('ffd8ff'),'image/png':h.startsWith('89504e470d0a1a0a'),'image/gif':/^474946383[79]61/.test(h),'image/webp':h.startsWith('52494646')&&h.slice(16,24)==='57454250'};
-  if(!ok[mime])fail(400,'사진 형식을 확인해 주세요.');
-}
 function segment(plan,part,size){
   if(part===0&&plan.thumb)return plan.thumb;
   if(part<1||part>plan.parts.length)fail(400,'잘못된 파일 조각입니다.');

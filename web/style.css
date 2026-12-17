@@ -604,22 +604,26 @@ button:not([disabled]):active,a.primary:active{transform:scale(.96)}
 .post-album:not(.is-multiple) .photo-open {width:100%}
 .post .post-album .post-media,.gallery .photo-open img {display:block;margin:0;width:100%;border-radius:.75rem}
 .post-album:not(.is-multiple) video.post-media {max-height:24rem;object-fit:contain;background:var(--soft)}
-/* The 3:2 reference photo is 60% of the post width, hence a 40% square crop. */
-.post .post-album:not(.is-multiple) .photo-open,
-.post .post-album:not(.is-multiple) > img {width:60%}
-.post .post-album:not(.is-multiple) img.post-media {height:auto;aspect-ratio:auto 3/2;max-height:none;background:transparent}
-.post .post-album:not(.is-multiple) .photo-open:has(.square-thumb),
-.post .post-album:not(.is-multiple) > img.square-thumb {width:40%}
-.post .post-album:not(.is-multiple) img.square-thumb {aspect-ratio:1;object-fit:cover}
-.post .post-album img.square-thumb {object-position:50% 0%}
 .post-album.is-multiple > * {flex:0 0 min(62%,13rem);width:min(62%,13rem);aspect-ratio:1;align-self:start;scroll-snap-align:start;border-radius:.65rem}
 .post .post-album.is-multiple .photo-open img,.post .post-album.is-multiple video {height:100%;object-fit:cover;max-height:none}
 .post-album.is-multiple video {max-width:min(62%,13rem)}
-.post .post-album.is-multiple > :is(.photo-open,img) {width:60%;flex-basis:60%;aspect-ratio:3/2}
-.post .post-album.is-multiple > :is(.photo-open:has(.square-thumb),img.square-thumb) {width:40%;flex-basis:40%;aspect-ratio:1}
-.post .post-album.is-multiple > img {margin:0;max-height:none;object-fit:cover}
+/* A single frame per set. Keep the original aspect in the full-screen viewer. */
+.post .photo-set {width:min(100%,var(--frame-width,1080px),max(320px,calc(78svh * var(--frame-ratio,1))));margin-inline:auto}
+.photo-set.is-multiple {scroll-snap-type:x mandatory}
+.post-album.photo-set > :is(.photo-open,img.post-media) {
+  flex:0 0 100%;width:100%;aspect-ratio:var(--frame-ratio,1);height:auto;max-height:none;
+  object-fit:cover;object-position:50% 0%;scroll-snap-stop:always;
+}
+:is(.post,.chat-bubble) .photo-set .photo-open img.post-media {height:100%;width:100%;max-height:none;object-fit:cover;object-position:50% 0%}
+.photo-set.is-multiple {counter-reset:slide}
+.photo-set.is-multiple .photo-open {position:relative;counter-increment:slide}
+.photo-set.is-multiple .photo-open::after {
+  content:counter(slide) ' / ' attr(data-count);position:absolute;right:.55rem;top:.55rem;
+  padding:.2rem .55rem;border-radius:2rem;background:rgb(0 0 0 / .6);color:white;font-size:.75rem;font-variant-numeric:tabular-nums;
+}
 .channel-page .gallery {grid-template-columns:repeat(3,minmax(0,1fr));gap:.35rem}
-.gallery .photo-open,.gallery .post-media {width:100%;aspect-ratio:1;border-radius:.45rem;object-fit:cover}
+.gallery .photo-open,.gallery .post-media {width:100%;aspect-ratio:3/4;border-radius:.45rem;object-fit:cover;max-height:none}
+.gallery .photo-open img.post-media {object-position:50% 0%;max-height:none}
 .gallery .photo-open img {height:100%;border-radius:0}
 .timeline .song-card {display:flex;align-items:center;gap:.7rem;margin:.6rem 0 0;padding:.65rem .75rem;border:1px solid var(--line);border-radius:.75rem;background:var(--soft)}
 .song-note {display:grid;place-items:center;width:2.3rem;height:2.3rem;border-radius:.55rem;background:var(--tint)}
@@ -669,7 +673,7 @@ html:has(.photo-viewer[open]) {overflow:hidden;overscroll-behavior:none}
   display:block;width:auto;height:auto;max-width:100%;max-height:100%;-webkit-user-drag:none;
 }
 @supports(width:1cqh){
-  .photo-stage img {width:min(100cqw,calc(100cqh * var(--photo-ratio)));height:auto}
+  .photo-stage img {width:min(100cqw,1080px,calc(min(100cqh,1080px) * var(--photo-ratio)));height:auto}
 }
 .photo-viewer button {
   display:grid;place-items:center;width:2.75rem;height:2.75rem;background:rgb(255 255 255 / .1);

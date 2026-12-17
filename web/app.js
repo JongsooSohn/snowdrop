@@ -1,4 +1,4 @@
-import {setAlbumUser,enqueuePhotos,paintAlbumJobs} from './albums.js';
+import {setAlbumUser,enqueuePhotos,paintAlbumJobs,fitPhoto} from './albums.js';
 import {bindAlbumGestures,addFiles,removeFile,clearAttachments,selectedFiles,openPhoto,thread,olderReplies,refreshPost} from './feed-ui.js';
 import {mountSongFinder,queryFor,api as finderApi} from './song-finder.js';
 import { read,send,page,setCacheScope,archiveCache,archiveBlob,restoreBlob,preserve,progress } from './cache.js';
@@ -604,7 +604,14 @@ import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js'
         const pane=root.querySelector('.chat-scroll');if(pane)pane.scrollTop=pane.scrollHeight;
         return;
       }
-      const content={text:b.text,files:await Promise.all(files.map(async file=>({mime:file.type,name:file.name,data:await readData(file)})))};
+      const content={text:b.text,files:[]};
+      let bytes=0;
+      for(const source of files){
+        const file=await fitPhoto(source);
+        bytes+=file.size;
+        if(bytes>12*1024*1024)throw new Error('변환 후 첨부 파일 합계가 12MB를 넘습니다.');
+        content.files.push({mime:file.type,name:file.name,data:await readData(file)});
+      }
       await send('/chat/'+value,{...content,shared:checked('shared')});
       if(!form.isConnected)return;
       form.reset();clearAttachments();setChatTools(form,false);form.querySelector('.upload-preview').replaceChildren();

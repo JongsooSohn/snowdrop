@@ -90,6 +90,12 @@ try {
   // Exercise the actual dev R2 binding and its private upload path.
   const album='/albums/'+randomUUID(), manifest={feed:main.feeds[0].id,text:'원본 100장 확인',shared:true,files:[]};
   const original=Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==','base64');
+  const oversized=Buffer.from(original);
+  oversized.writeUInt16LE(1081,8);
+  const denied='/albums/'+randomUUID(),tooBig=createHash('sha256').update(oversized).digest('hex');
+  await ops(denied,{...manifest,files:[{name:'too-tall.gif',type:'image/gif',size:oversized.length}]});
+  const rejected=await ops(denied+'/file/0',{hash:tooBig,parts:[tooBig]});
+  await ops(denied+'/data/0/1'+rejected.query,undefined,{binary:oversized,status:413});
   const checksum=createHash('sha256').update(original).digest('hex');
   for(let i=0;i<100;i++) manifest.files.push({name:'사진-'+i+'.gif',type:'image/gif',size:original.length});
   await ops(album,manifest);

@@ -81,13 +81,15 @@
     edit:'<path d="m5 16-1 4 4-1L20 7l-3-3L5 16ZM14 7l3 3"/>'
   };
   const glyph=k=>`<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${glyphs[k]}</svg>`;
-  function media(item,archive=0) {
+  function media(item,archive=0,feed=false,count=1) {
     const src='/api/media/'+item.id+(archive?'?archive='+archive:'');
     const marker=archive?' data-archive-media="'+item.id+'"':'';
     if(item.mime==='application/octet-stream')return `<a class="chat-file" href="${src}" download="${esc(item.name)}"${marker}><span aria-hidden="true">⇩</span>${esc(item.name)}</a>`;
     if(!item.mime.startsWith('image/')) return `<video class="post-media" src="${src}"${marker} controls playsinline preload="none" aria-label="${esc(item.name)}"></video>`;
-    const image=`<img class="post-media" ${archive?'data-src':'src'}="${src+(item.preview&&!archive?'?preview=1':'')}"${!archive?' data-original="'+src+'"':''}${marker} alt="${esc(item.name)}" loading="lazy" decoding="async">`;
-    return archive?image:`<button type="button" class="photo-open" data-action="photo-open" aria-label="${esc(item.name)} 크게 보기">${image}</button>`;
+    // Keep gallery and chat light. Avoid loading large legacy originals in the feed.
+    const preview=item.preview&&!archive&&(!feed||!(item.length<=5*1024*1024));
+    const image=`<img class="post-media" ${archive?'data-src':'src'}="${src+(preview?'?preview=1':'')}"${!archive?' data-original="'+src+'"':''}${marker} alt="${esc(item.name)}" loading="lazy" decoding="async">`;
+    return archive?image:`<button type="button" class="photo-open" data-count="${count}" data-action="photo-open" aria-label="${esc(item.name)} 크게 보기">${image}</button>`;
   }
   function replyRow(r){
     return `<li class="comment-row"><span class="comment-avatar" aria-hidden="true">${esc(r.author?.slice(0,1))}</span><div><strong>${esc(r.author)}</strong><time>${fmt(r.created)}</time><p>${esc(r.body)}</p></div></li>`;
@@ -101,7 +103,7 @@
     return `<article class="panel post" id="post-${p.id}" data-manager="${manager?'1':'0'}"><header class="author"><span class="avatar" aria-hidden="true">${esc(p.author?.slice(0,1))}</span><div><strong>${esc(p.author)}</strong>${p.channel_name?`<small class="post-source">${esc(p.channel_name)}</small>`:''}<time>${fmt(p.created)}</time></div>
       ${manager&&!archive?`<details class="post-menu"><summary aria-label="게시글 관리">···</summary>${button(p.pinned?'고정 해제':'공지 고정','pin',p.id+','+(p.pinned?'off':'on'),'secondary')}</details>`:''}</header>
       ${body?`<p class="post-text">${esc(fold?body.slice(0,cut):body)}${fold?`<span class="text-tail" hidden>${esc(body.slice(cut))}</span><button type="button" data-action="text-more" aria-expanded="false">더보기</button>`:''}</p>`:''}
-      ${p.media.length?`<div class="post-album${group?' is-multiple':''}" role="group" aria-label="첨부 ${p.media.length}개">${p.media.map(item=>media(item,archive)).join('')}</div>`:''}
+      ${p.media.length?`<div class="post-album${group?' is-multiple':''}${p.media.every(m=>m.mime.startsWith('image/'))?' photo-set':''}" role="group" aria-label="첨부 ${p.media.length}개">${p.media.map(item=>media(item,archive,true,p.media.length)).join('')}</div>`:''}
       ${p.poll?pollCard(p.poll,Boolean(archive)):''}
       ${p.song_id?`<div class="song-card"><span class="song-note">${glyph('note')}</span><div><strong>${esc(p.song_title)}</strong><span>${esc(p.song_artist)}</span></div>${p.song_url?`<a class="inline" href="${esc(p.song_url)}" target="_blank" rel="noopener">곡 듣기 ↗</a>`:''}${!archive?`<a class="inline" href="#/channels/${p.channel}/polls/${p.feed}">선곡 투표 →</a>`:''}</div>`:''}
       <div class="actions reactions">${['like','cheer'].map(k=>{const r=p.reactions.find(x=>x.kind===k);const label=k==='like'?'좋아요':'응원', n=r?.count??0;return archive?`<span>${label} ${n}</span>`:`<button type="button" title="${label}" aria-label="${label} ${n}" data-action="react" data-value="${p.id},${k},${r?.mine?'off':'on'}" aria-pressed="${!!r?.mine}">${glyph(k)}<span>${n}</span></button>`;}).join('')}
@@ -129,7 +131,7 @@
             <button class="chat-plus" type="button" data-action="chat-tools" aria-label="첨부 메뉴" aria-expanded="false" aria-controls="chat-tools">＋</button>
           <div id="chat-tools" class="chat-tools" inert><div class="chat-tool-sheet">
             <div class="attach-choices">${[['visual','▧','사진·동영상'],['document','▤','파일'],['emoji','☺','이모티콘'],['poll','☑','투표']].map(([kind,icon,label])=>`<button type="button" data-action="chat-pick" data-value="${kind}"${kind==='emoji'?' aria-expanded="false" aria-controls="emoji-picker"':''}><span aria-hidden="true">${icon}</span>${label}</button>`).join('')}</div>
-            <small>사진 최대 100장 · 장당 64MB<br>파일·동영상 포함 시 최대 10개 · 합계 12MB</small>
+            <small>사진 최대 100장 · 장당 64MB · 긴 변 1080px로 제한<br>파일·동영상 포함 시 최대 10개 · 합계 12MB</small>
             <div id="emoji-picker" class="emoji-picker" hidden>${[['🎸','기타'],['🥁','드럼'],['🎤','마이크'],['🎵','음표'],['👏','박수'],['👍','좋아요'],['😊','미소'],['💚','초록 하트'],['🔥','불꽃'],['🎉','축하'],['🙌','환호'],['🤘','록']].map(([emoji,label])=>`<button type="button" data-action="insert-emoji" data-value="${emoji}" aria-label="${label}">${emoji}</button>`).join('')}</div>
           </div></div>
             <div class="chat-entry"><textarea name="text" aria-label="메시지" enterkeyhint="send" rows="1" maxlength="3000" placeholder="메시지 입력"></textarea>
@@ -146,7 +148,7 @@
     return `<article class="chat-message ${p.mine?'outgoing':'incoming'}" aria-label="${p.mine?'내 메시지':name+'의 메시지'}">
       ${p.mine?'':`<span class="chat-avatar" aria-hidden="true">${esc(p.author?.trim().slice(0,1))}</span>`}
       <div class="chat-letter">${p.mine?'':`<strong class="chat-sender">${name}</strong>`}
-        <div class="chat-bubble">${p.media.length?`<div class="post-album${p.media.length>1?' is-multiple':''}">${p.media.map(m=>media(m,archive)).join('')}</div>`:''}
+        <div class="chat-bubble">${p.media.length?`<div class="post-album${p.media.length>1?' is-multiple':''}${p.media.every(m=>m.mime.startsWith('image/'))?' photo-set':''}">${p.media.map(m=>media(m,archive,false,p.media.length)).join('')}</div>`:''}
         ${p.body?`<p>${esc(p.body)}</p>`:''}${p.poll?pollCard(p.poll,Boolean(archive)):''}</div>
         <footer>${p.shared?'<small>↑ 피드에 공유됨</small>':''}<time title="${esc(stamp)}">${esc(stamp)}</time></footer>
       </div></article>`;

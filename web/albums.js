@@ -40,7 +40,7 @@ export async function setAlbumUser(id){
 }
 export function enqueuePhotos(feed,text,shared,files){
   if(!owner)throw new Error('로그인이 필요합니다.');
-  const job={id:crypto.randomUUID(),owner,feed:Number(feed),text,shared,files:files.map(describe),created:Date.now()};
+  const job={id:crypto.randomUUID(),owner,feed:Number(feed),text,shared,files:files.map(describe),preparing:true,created:Date.now()};
   const entry={...job,epoch,done:0,ready:false};
   files.forEach((file,slot)=>memory.set(key(job,slot),file));
   jobs.set(job.id,entry);emit();
@@ -71,6 +71,34 @@ export function photoPreview(file){
     previews.set(file,task);
   }
   return previews.get(file);
+}
+// Keep small files byte-for-byte. Decode one large photo at a time, in display
+// orientation, before computing the server manifest and any checksums.
+export async function fitPhoto(file){
+  if(!file.type.startsWith('image/'))return file;
+  const image=new Image(),url=URL.createObjectURL(file);
+  try{
+    image.src=url;
+    await image.decode();
+    const scale=1080/Math.max(image.naturalWidth,image.naturalHeight);
+    if(scale>=1)return file;
+    // Never turn a large animation into one still frame without notice.
+    if(file.type==='image/gif'||(file.type==='image/webp'&&(new Uint8Array(await file.slice(20,21).arrayBuffer())[0]&2)&&
+      await file.slice(12,16).text()==='VP8X')||(file.type==='image/png'&&(await file.slice(0,4096).text()).includes('acTL')))
+      throw new Error('GIF 및 애니메이션은 긴 변 1080px 이하만 지원합니다.');
+    const canvas=document.createElement('canvas');
+    canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));
+    canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
+    const ctx=canvas.getContext('2d');
+    ctx.imageSmoothingQuality='high';
+    ctx.drawImage(image,0,0,canvas.width,canvas.height);
+    const blob=await new Promise(resolve=>canvas.toBlob(resolve,file.type,.94));
+    if(!blob)throw new Error('사진을 변환할 수 없습니다.');
+    const name=blob.type===file.type?file.name:file.name.replace(/\.[^.]*$/,'')+'.png';
+    return new File([blob],name,{type:blob.type,lastModified:file.lastModified});
+  }catch(error){
+    throw Object.assign(new Error(file.name+' · '+(error.name==='EncodingError'?'사진을 열 수 없습니다.':error.message)),{status:400});
+  }finally{image.removeAttribute('src');URL.revokeObjectURL(url);}
 }
 async function thumbnail(file){
   let bitmap;
@@ -112,9 +140,35 @@ function digestFile(file){
   hashTail=pending.catch(()=>{});
   return pending;
 }
-async function uploadFile(job,slot){
+async function stagedFile(job,slot){
   const file=memory.get(key(job,slot))??await dbCall('photos','readonly',s=>s.get(key(job,slot))).catch(()=>null);
   if(!file)throw Object.assign(new Error('이어서 보낼 원본 사진을 다시 선택해 주세요.'),{reselect:true});
+  return file;
+}
+async function preparePhotos(job){
+  await job.staging;
+  for(let slot=0;slot<job.files.length;slot++){
+    assertActive(job);
+    job.failedSlot=slot;
+    const file=await stagedFile(job,slot);
+    const photo=await fitPhoto(file);
+    assertActive(job);
+    if(photo!==file){
+      memory.set(key(job,slot),photo);
+      try{
+        await dbCall('photos','readwrite',s=>s.put(photo,key(job,slot)));
+        memory.delete(key(job,slot));
+      }catch{job.volatile=true;}
+    }
+    job.files[slot]=describe(photo);
+    job.done=slot+1;emit();
+  }
+  const {id,owner,feed,text,shared,files,created}=job;
+  await dbCall('jobs','readwrite',s=>s.put({id,owner,feed,text,shared,files,created})).catch(()=>{job.volatile=true;});
+  job.preparing=false;job.done=0;job.failedSlot=null;emit();
+}
+async function uploadFile(job,slot){
+  const file=await stagedFile(job,slot);
   const {parts,checksum}=await digestFile(file);
   const preview=await photoPreview(file),thumb=preview?{hash:await hash(await preview.arrayBuffer()),size:preview.size}:null;
   const plan=await request(job,'/file/'+slot,{parts,hash:checksum,thumb});
@@ -129,6 +183,7 @@ async function uploadFile(job,slot){
 async function transfer(job){
   job.stop=new AbortController();
   job.failedSlot=null;
+  if(job.preparing)await preparePhotos(job);
   const state=await request(job,'',{feed:job.feed,text:job.text,shared:job.shared,files:job.files});
   if(!state.post){
     const complete=new Set(state.files.filter(f=>f.verified).map(f=>f.slot));
@@ -189,7 +244,7 @@ export function paintAlbumJobs(){
     if(job.feed!==Number(box.dataset.feed))continue;
     const row=document.createElement('div'),text=document.createElement('span'),progress=document.createElement('progress');
     row.className='album-transfer';progress.max=job.files.length;progress.value=job.done;
-    text.textContent=(job.text?job.text+' · ':'')+'사진 '+job.done+'/'+job.files.length+'장 '+(job.error?'전송 대기':job.ready?'전송 중':'준비 중');
+    text.textContent=(job.text?job.text+' · ':'')+'사진 '+job.done+'/'+job.files.length+'장 '+(job.error?'전송 대기':job.ready&&!job.preparing?'전송 중':'준비 중');
     row.append(text,progress);
     if(!job.publishing){
       const cancel=document.createElement('button');

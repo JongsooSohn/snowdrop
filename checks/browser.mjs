@@ -96,7 +96,19 @@ try {
   const feed=session.channels.find(c=>c.id===team).feeds[0].id;
   for(let i=1;i<=24;i++) await post('/feed/'+feed,{text:'합주 이야기 '+i});
   await post('/posts/24/pin',{enabled:true});
-  const firstPhoto=await readFile('web/band.webp');
+  const makePhoto=async(width,height,type='image/webp')=>Buffer.from(await mobile.evaluate(async({width,height,type})=>{
+    const img=new Image();img.src='/band.webp';await img.decode();
+    const canvas=document.createElement('canvas');
+    canvas.width=width;canvas.height=height;
+    canvas.getContext('2d').drawImage(img,0,0,width,height);
+    return canvas.toDataURL(type,.9).split(',')[1];
+  },{width,height,type}),'base64');
+  const firstPhoto=await makePhoto(900,600);
+  const largePhoto=await makePhoto(2160,1440);
+  const oversized=await admin.post('/api/feed/'+feed,{data:{text:'크기 제한',file:{
+    name:'large.webp',mime:'image/webp',data:largePhoto.toString('base64')
+  }}});
+  assert.equal(oversized.status(),413);
   await post('/feed/'+feed,{text:'다음 합주 때는 엔딩부터 맞춰봐요.',file:{name:'합주 사진',mime:'image/webp',data:firstPhoto.toString('base64')}});
   const prefetched=mobile.waitForRequest(req=>req.url().includes('/api/feed/'+feed+'?')&&new URL(req.url()).searchParams.has('before'));
   await mobile.goto(origin+'/#/channels/'+team);
@@ -178,7 +190,7 @@ try {
   };
   const upload=dialog.locator('[data-picker=visual]');
   const stagePhoto=await readFile('web/channel-cover.webp'),roomPhoto=await readFile('web/daylight.webp');
-  await pick('사진·동영상',[{name:'기타.webp',mimeType:'image/webp',buffer:firstPhoto},{name:'무대.webp',mimeType:'image/webp',buffer:stagePhoto}]);
+  await pick('사진·동영상',[{name:'기타.webp',mimeType:'image/webp',buffer:largePhoto},{name:'무대.webp',mimeType:'image/webp',buffer:stagePhoto}]);
   await upload.setInputFiles({name:'합주실.webp',mimeType:'image/webp',buffer:roomPhoto});
   await dialog.getByRole('button',{name:'무대.webp 제외'}).click();
   await upload.setInputFiles({name:'무대.webp',mimeType:'image/webp',buffer:stagePhoto});
@@ -214,6 +226,11 @@ try {
   const sentAlbum=mobile.locator('#chat-log .outgoing').filter({hasText:'다음 주 선곡 의견을 받습니다.'});
   await sentAlbum.waitFor();
   assert.equal(await sentAlbum.locator('img.post-media').count(),3);
+  const storedSize=img=>img.evaluate(async el=>{
+    const saved=new Image();saved.src=el.dataset.original;await saved.decode();
+    return [saved.naturalWidth,saved.naturalHeight];
+  });
+  assert.deepEqual(await storedSize(sentAlbum.getByRole('img',{name:'기타.webp',exact:true})),[1080,720]);
   await post('/chat/'+feed,{text:'받은 메시지 확인'});
   const incoming=mobile.locator('#chat-log .incoming').filter({hasText:'받은 메시지 확인'});
   await incoming.waitFor();
@@ -246,13 +263,15 @@ try {
   const fileBytes=Buffer.from('setlist');
   await pick('파일',{name:'합주.txt',mimeType:'text/plain',buffer:fileBytes});
   const gif=Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==','base64');
-  await pick('사진·동영상',{name:'무대.gif',mimeType:'image/gif',buffer:gif});
+  await pick('사진·동영상',[{name:'무대.gif',mimeType:'image/gif',buffer:gif},
+    {name:'세로.jpg',mimeType:'image/jpeg',buffer:await makePhoto(1200,1600,'image/jpeg')}]);
   await chatInput.focus();
   await chatInput.evaluate(el=>el.dispatchEvent(new InputEvent('beforeinput',{
     inputType:'insertLineBreak',bubbles:true,cancelable:true
   })));
   const mixed=mobile.locator('#chat-log .outgoing').filter({hasText:'합주 자료🎸'});
   await mixed.getByRole('img',{name:'무대.gif'}).waitFor();
+  assert.deepEqual(await storedSize(mixed.getByRole('img',{name:'세로.jpg'})),[810,1080]);
   const fileUrl=await mixed.getByRole('link',{name:/합주.txt/}).getAttribute('href');
   const download=await mobile.request.get(origin+fileUrl);
   assert.match(download.headers()['content-disposition'],/^attachment/);
@@ -294,7 +313,7 @@ try {
     return Math.abs(row.scrollLeft-value)<2;
   },{id:postId,value});
   await slide(-110,3);
-  await mobile.waitForFunction(id=>document.querySelector('#post-'+id+' .post-album').scrollLeft>80,postId);
+  await near(bounds.max/2);
   await slide(-115,2);
   await near(bounds.max);
   assert.equal(await mobile.locator('.photo-viewer[open]').count(),0);
@@ -303,7 +322,7 @@ try {
     await mobile.mouse.down();
     await mobile.mouse.move(bounds.x+135,bounds.y+2,{steps:12});
     await mobile.mouse.up();
-    if(i===0)await mobile.waitForFunction(({id,max})=>document.querySelector('#post-'+id+' .post-album').scrollLeft<max-40,{id:postId,max:bounds.max});
+    if(i===0)await near(bounds.max/2);
   }
   await near(0);
   const scrollBefore=await mobile.evaluate(()=>window.scrollY);
@@ -443,16 +462,16 @@ try {
   });
   const landscapeBox=await thumbnail('가로 합주 사진');
   const portraitBox=await thumbnail('합주 기록');
-  assert.ok(Math.abs(landscapeBox.height-landscapeBox.available*2/3*.6)<=1);
-  assert.ok(Math.abs(portraitBox.height-landscapeBox.height)<=1);
-  assert.equal(portraitBox.width,portraitBox.height);
+  assert.ok(Math.abs(landscapeBox.height-landscapeBox.available*2/3)<=1);
+  assert.ok(Math.abs(portraitBox.height-portraitBox.available*4/3)<=1);
   assert.equal(portraitBox.fit,'cover');
   assert.equal(portraitBox.position,'50% 0%');
-  const setPortrait=await thumbnail('묶음 세로');
-  assert.equal(setPortrait.width,setPortrait.height);
-  assert.equal(setPortrait.position,'50% 0%');
-  assert.equal(setPortrait.fit,'cover');
-  assert.equal((await thumbnail('묶음 가로')).position,'50% 50%');
+  const setPortrait=await thumbnail('묶음 세로'),setLandscape=await thumbnail('묶음 가로');
+  assert.ok(Math.abs(setPortrait.height-setPortrait.width*4/3)<=1);
+  assert.equal(setPortrait.height,setLandscape.height);
+  assert.equal(setPortrait.width,setLandscape.width);
+  assert.equal(setLandscape.fit,'cover');
+  console.log('Photo sizes verified: 1080 long edge, 3:4 portrait and shared carousel framing.');
   await mobile.getByRole('link',{name:'동호회 일정',exact:true}).waitFor();
   await mobile.locator('.site-menu .menu-trigger').click();
   const menu=mobile.getByRole('navigation',{name:'주 메뉴'});

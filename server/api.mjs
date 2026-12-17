@@ -6,6 +6,7 @@ import { hashPassword, authenticate, emailAddress, session, createSession, clear
 import { addMember, channelAccess, feedPage, timelinePage, chatUpdates, freezeChannel, visiblePost } from './community.mjs';
 import { choice, day, fail, httpsUrl, integer, list, text } from './validation.mjs';
 import { planSchedule, rooms, slots } from './schedule.mjs';
+import {checkImage} from './photo-size.mjs';
 import { archivePayload, mediaBytes, saveMedia } from './attachments.mjs';
 
 const PARTS = ['일렉기타','통기타','베이스','보컬','건반','드럼','우쿨렐레 동아리','통기타 동아리','기타 악기'];
@@ -40,15 +41,13 @@ function fileFrom(body) {
   const bytes = Buffer.from(data,'base64');
   const hex = bytes.subarray(0,16).toString('hex');
   const magic = {
-    'image/jpeg':hex.startsWith('ffd8ff'),
-    'image/png':hex.startsWith('89504e470d0a1a0a'),
-    'image/webp':hex.startsWith('52494646') && hex.slice(16,24)==='57454250',
-    'image/gif':['GIF87a','GIF89a'].includes(bytes.subarray(0,6).toString('ascii')),
     'application/octet-stream':bytes.length>0,
     'video/mp4':hex.slice(8,16)==='66747970',
     'video/webm':hex.startsWith('1a45dfa3'),
   };
-  if (!magic[mime] || bytes.length > attachmentLimit) fail(400,'첨부 형식과 파일 크기(최대 12MB)를 확인해 주세요.');
+  if(mime.startsWith('image/'))checkImage(bytes,mime);
+  else if(!magic[mime])fail(400,'첨부 형식을 확인해 주세요.');
+  if (bytes.length > attachmentLimit) fail(400,'첨부 형식과 파일 크기(최대 12MB)를 확인해 주세요.');
   return {mime,name:text(body.name,180),bytes};
 }
 function listChannels(db, user) {

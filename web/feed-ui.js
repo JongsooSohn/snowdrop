@@ -41,8 +41,8 @@ export function addFiles(input){
   if(photos&&(all.length>100||all.some(file=>file.size>64*1024*1024))){
     error.textContent='사진은 한 번에 최대 100장, 한 장당 64MB까지 선택할 수 있습니다.';return;
   }
-  if(!photos&&(all.length>10 || all.reduce((sum,f)=>sum+f.size,0)>maxBytes)){
-    error.textContent='첨부는 최대 10개, 합계 12MB까지 선택할 수 있습니다.';return;
+  if(!photos&&(all.length>10||all.some(f=>f.size>64*1024*1024)||all.reduce((sum,f)=>sum+(f.type.startsWith('image/')?0:f.size),0)>maxBytes)){
+    error.textContent='혼합 첨부는 사진 한 장당 64MB, 최대 10개, 변환 후 합계 12MB까지 가능합니다.';return;
   }
   if(incoming.some(f=>!f.size)){error.textContent='빈 파일은 첨부할 수 없습니다.';return;}
   if(picker==='visual'&&incoming.some(f=>f.type==='application/octet-stream')){error.textContent='이 형식은 파일 메뉴에서 첨부해 주세요.';return;}
@@ -61,12 +61,16 @@ export function bindAlbumGestures(root){
   let drag=null;
   let suppressClick=null;
 
-  // A feed preview uses the dimensions reported after EXIF orientation is applied.
+  // Only the first photo sets the frame, even when later slides load first.
   root.addEventListener('load',event=>{
     const img=event.target;
-    if(img.matches?.('.post .post-album img.post-media')){
-      img.classList.toggle('square-thumb',img.naturalHeight>=img.naturalWidth);
-    }
+    if(!img.matches?.('.photo-set img.post-media')||!img.naturalHeight)return;
+    const rail=img.closest('.photo-set');
+    if(rail.querySelector('img')!==img)return;
+    const ratio=Math.min(1.91,Math.max(3/4,img.naturalWidth/img.naturalHeight));
+    rail.style.setProperty('--frame-ratio',ratio);
+    const width=Math.max(320,Math.min(img.naturalWidth,1080,1080*ratio));
+    rail.style.setProperty('--frame-width',width+'px');
   },true);
 
   function endDrag(event){

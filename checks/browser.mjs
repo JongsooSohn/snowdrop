@@ -465,6 +465,9 @@ try {
     canvas.width=300;canvas.height=450;
     return canvas.toDataURL('image/png').split(',')[1];
   });
+  await post('/feed/'+mainFeed,{text:'여러 장 가로 스크롤 검증',files:Array.from({length:4},(_,i)=>({
+    name:'연속 사진 '+(i+1),mime:'image/png',data:landscape
+  }))});
   await post('/feed/'+mainFeed,{text:'사진 묶음 크롭 검증',files:[{name:'묶음 세로',mime:'image/png',data:portrait},{name:'묶음 가로',mime:'image/png',data:landscape}]});
   await post('/feed/'+mainFeed,{text:'이번 주 합주 사진입니다. 모두 수고하셨어요!',file:{name:'합주 기록',mime:'image/png',data:portrait}});
   await navigate('전체 피드');
@@ -504,8 +507,31 @@ try {
     });
     assert.ok(Math.abs(offset)<1,name+' aligns with the text');
   }
+  async function checkPhotoRow(name,overflow){
+    const row=mobile.locator('.post-album').filter({has:mobile.getByRole('img',{name,exact:true})});
+    await row.scrollIntoViewIfNeeded();
+    const result=await row.evaluate(async rail=>{
+      await Promise.all(Array.from(rail.querySelectorAll('img'),img=>img.decode()));
+      const photos=Array.from(rail.children,button=>button.getBoundingClientRect());
+      const gap=parseFloat(getComputedStyle(rail).columnGap);
+      const text=rail.closest('article').querySelector('.post-text').getBoundingClientRect();
+      const adjacent=photos.every((box,i)=>!i||(Math.abs(box.top-photos[0].top)<1&&
+        Math.abs(box.left-photos[i-1].right-gap)<1&&Math.abs(box.height-photos[0].height)<1));
+      return {adjacent,gap,fullWidth:Math.abs(rail.clientWidth-text.width)<1,
+        overflow:rail.scrollWidth>rail.clientWidth+1,scroll:getComputedStyle(rail).overflowX};
+    });
+    assert.ok(result.adjacent&&result.fullWidth&&result.gap>0&&result.gap<16,JSON.stringify(result));
+    assert.equal(result.overflow,overflow,name);
+    assert.equal(result.scroll,'auto');
+    if(overflow){
+      await row.evaluate(el=>el.scrollTo({left:el.scrollWidth,behavior:'instant'}));
+      assert.ok(await row.evaluate(el=>el.scrollLeft>0&&el.lastElementChild.getBoundingClientRect().right<=el.getBoundingClientRect().right+1));
+    }
+  }
+  await checkPhotoRow('묶음 세로',false);
+  await checkPhotoRow('연속 사진 1',true);
   await mobile.setViewportSize({width:390,height:844});
-  console.log('Photo sizes verified: desktop top-aligned squares and landscapes, mobile shared frames.');
+  console.log('Photo sizes verified: desktop single-row albums with conditional overflow, mobile shared frames.');
   await mobile.getByRole('link',{name:'동호회 일정',exact:true}).waitFor();
   await mobile.locator('.site-menu .menu-trigger').click();
   const menu=mobile.getByRole('navigation',{name:'주 메뉴'});

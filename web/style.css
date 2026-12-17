@@ -609,22 +609,29 @@ button:not([disabled]):active,a.primary:active{transform:scale(.96)}
 .post-album.is-multiple > * {flex:0 0 min(62%,13rem);width:min(62%,13rem);aspect-ratio:1;align-self:start;scroll-snap-align:start;border-radius:.65rem}
 .post .post-album.is-multiple .photo-open img,.post .post-album.is-multiple video {height:100%;object-fit:cover;max-height:none}
 .post-album.is-multiple video {max-width:min(62%,13rem)}
-/* Feed thumbnails start at the text edge. Other surfaces keep their own alignment. */
-.post .photo-set {width:min(100%,var(--frame-width,1080px),max(320px,calc(78svh * var(--frame-ratio,1))));margin-inline:auto}
+/* Size the photos independently of the scrollable row. */
+.post .photo-set {
+  --frame-size:min(100%,var(--frame-width,1080px),max(320px,calc(78svh * var(--frame-ratio,1))));
+  width:var(--frame-size);margin-inline:auto
+}
 .timeline .post .photo-set {margin-inline:0}
+.timeline .post .photo-set.is-multiple {width:100%;flex-wrap:nowrap}
+.timeline .post .photo-set.is-multiple > .photo-open {
+  width:var(--frame-size);flex:0 0 var(--frame-size);
+}
 @media (min-width:1100px) {
-  /* The 3:2 reference height is 2/3 × .6 × .6 of the available width.
-     Reserve one slide for the widest supported ratio without stretching portraits. */
+  /* A 3:2 thumbnail is 36% of the content width. All frames share its height. */
   .timeline .post .photo-set {
     --thumb-height:calc(min(100%,1080px,max(320px,117svh)) * .24);
-    --widest:1.91;
-    width:calc(var(--thumb-height) * var(--widest));
+    width:100%;
   }
   .timeline .post .photo-set > .photo-open {
-    --slide-width:calc(100% * var(--thumb-ratio,1.5) / var(--widest));
-    width:var(--slide-width);flex-basis:var(--slide-width);aspect-ratio:var(--thumb-ratio,1.5);
-    margin-inline-end:calc(100% - var(--slide-width));
+    --frame-size:calc(var(--thumb-height) * var(--thumb-ratio,1.5));
+    width:var(--frame-size);aspect-ratio:var(--thumb-ratio,1.5);
   }
+  .timeline .post .photo-set.is-multiple:not(.is-dragging) {scroll-snap-type:x proximity}
+  .timeline .post .photo-set.is-multiple:not(.is-dragging) > .photo-open {scroll-snap-stop:normal;cursor:zoom-in}
+  .timeline .photo-set.is-multiple .photo-open::after {content:none}
 }
 .photo-set.is-multiple {scroll-snap-type:x mandatory}
 .post-album.photo-set > :is(.photo-open,img.post-media) {

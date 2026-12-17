@@ -416,18 +416,30 @@ try {
   await checkRail(wide);
   assert.ok((await primary.boundingBox()).y<125);
   await wide.screenshot({path:shots+'/team-tablet.png',animations:'disabled'});
+  // Tab containers can be mounted empty or replaced during the async route change.
+  // Wait for layout and take the measurement in the same animation frame.
+  async function renderedEdges(selector){
+    const measurement=await wide.waitForFunction(selector=>{
+      const element=document.querySelector(selector);
+      if(!element||getComputedStyle(element).visibility!=='visible')return false;
+      const {x,width,height}=element.getBoundingClientRect();
+      return width>0&&height>0?{x,width}:false;
+    },selector);
+    try{return await measurement.jsonValue();}
+    finally{await measurement.dispose();}
+  }
   // Compare rendered content edges with the member timetable, including wide screens.
   for(const width of [768,1366]){
     await wide.setViewportSize({width,height:900});
     await primary.getByRole('link',{name:'합주 시간표',exact:true}).click();
     await wide.locator('#calendar .calendar-nav').waitFor();
-    const schedule=await wide.locator('#calendar').boundingBox();
+    const schedule=await renderedEdges('#calendar');
     await wide.goto(origin+'/#/channels/'+team);
     const tabs=wide.getByRole('navigation',{name:'채널 메뉴'});
     for(const [label,selector] of [['피드','.timeline'],['갤러리','#gallery'],['팀 일정','#channel-content .calendar-grid'],['투표','#channel-content>.stack'],['채팅','.chat-pane']]){
       await tabs.getByRole('link',{name:label,exact:true}).click();
       if(label==='갤러리')await wide.locator('#gallery .gallery-item').first().waitFor();
-      const box=await wide.locator(selector).boundingBox();
+      const box=await renderedEdges(selector);
       assert.ok(Math.abs(box.x-schedule.x)<1 && Math.abs(box.width-schedule.width)<1,label+' edges at '+width);
     }
     const initialHeight=await checkChatFit(wide);

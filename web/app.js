@@ -242,14 +242,14 @@ import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js'
     if(!account.user && ['about','facts','recruitment','location'].includes(name)) return {name:'landing',anchor:name};
     if(['login','apply','recover'].includes(name)) return {name,id:Number(id)};
     if(!account.user){
-      if(['home','channels','calendar','songs','admin','archive','post','account','rehearsal'].includes(name)){
+      if(['home','channels','calendar','songs','admin','archive','post','account','rehearsal','message'].includes(name)){
         afterLogin=location.hash;
         return {name:'login'};
       }
       return {name:'landing'};
     }
     if(name==='home'&&account.user.status==='active') return {name:'home',tab:id||'feed',feed:Number(tab)};
-    if(['post','rehearsal'].includes(name) && account.user.status==='active') return {name,id:Number(id)};
+    if(['post','rehearsal','message'].includes(name) && account.user.status==='active') return {name,id:Number(id)};
     if(name==='archive') return {name,id:Number(id)};
     if(name==='account'||account.user.status!=='active') return {name:'account'};
     if(name==='channels'&&id) return {name:'channel',id:Number(id),tab:tab||'feed',feed:Number(feed)};
@@ -354,7 +354,7 @@ import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js'
       } else if(tab==='chat') await openChat(feed,token);
       else if(tab==='gallery'){
         byId('channel-content').innerHTML='<div id="gallery" class="gallery"></div><div id="next" class="page-sentinel"></div>';
-        void attachPager({path:'/channels/'+channel.id+'/gallery',make:item=>media(item),results:'gallery',kind:'gallery',token});
+        void attachPager({path:'/channels/'+channel.id+'/gallery',make:item=>`<figure class="gallery-item">${media(item)}<a href="#/${item.chat?'message':'post'}/${item.post}">${item.chat?'대화 원문':'게시글'} ›</a></figure>`,results:'gallery',kind:'gallery',token});
       } else if(tab==='calendar') await renderCalendar('channel-content',channel.id,token);
       else if(tab==='polls'){
         const [polls,practice]=await Promise.all([read('/channels/'+channel.id+'/polls'),read('/channels/'+channel.id+'/practice')]);
@@ -363,6 +363,13 @@ import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js'
         const data=await read('/channels/'+channel.id+'/members');
         if(token===renderVersion) byId('channel-content').innerHTML=memberTools(channel.id,data);
       } else if(token===renderVersion) byId('channel-content').innerHTML=empty('이 메뉴를 이용할 수 없습니다.');
+    } else if(view.name==='message'){
+      const item=await read('/messages/'+view.id);
+      if(token!==renderVersion)return;
+      const current=channels.find(c=>c.id===item.channel);
+      const base=current?.kind==='main'?'#/home':'#/channels/'+item.channel;
+      memberContent(user,'channel',heading('대화 원문',current?.name)+`<section class="source-chat">${chatMessage(item)}</section>
+        <div class="actions"><a class="secondary" href="${base}/gallery">갤러리</a><a class="primary" href="${base}/chat/${item.feed}">채팅 이어가기</a></div>`,item.channel);
     } else if(view.name==='rehearsal'){
       const e=await read('/rehearsals/'+view.id);
       if(token===renderVersion)memberContent(user,'calendar',rehearsalPage(e));
@@ -371,7 +378,7 @@ import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js'
       if(token!==renderVersion)return;
       const channel=channels.find(c=>c.id===post.channel);
       const href=channel?.kind==='main'?'#/home/feed/'+post.feed:'#/channels/'+post.channel+'/feed/'+post.feed;
-      memberContent(user,channel?.kind==='main'?'home':'channel',`<a class="inline" href="${href}">← ${esc(channel?.name)} 피드</a><h1>${post.poll?'투표 결과':'공지 원문'}</h1><section class="timeline">${feedPost(post,{manager:user.role==='admin'||channel?.membership==='manager'})}</section>`,post.channel);
+      memberContent(user,channel?.kind==='main'?'home':'channel',`<a class="inline" href="${href}">← ${esc(channel?.name)} 피드</a><h1>${post.poll?'투표 결과':post.pinned?'공지 원문':'게시글'}</h1><section class="timeline">${feedPost(post,{manager:user.role==='admin'||channel?.membership==='manager'})}</section>`,post.channel);
     } else if(view.name==='account'||['login','apply'].includes(view.name)) {
       memberContent(user,'account',accountPage(user));
       const entries=await read('/dues').catch(()=>null);
@@ -432,7 +439,7 @@ import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js'
           byId('share-song').textContent=song.title+' · '+song.artist;dialog.showModal();
         }:undefined,
       });
-      if(destinations.length)byId('finder-page').querySelector('.finder-tools').insertAdjacentHTML('afterend',button('곡 직접 제안','manual-song','','inline direct-proposal'));
+      if(destinations.length)byId('finder-page').querySelector('.finder-tools .actions').insertAdjacentHTML('afterbegin',button('곡 직접 제안','manual-song','','inline direct-proposal'));
     } else if(view.name==='admin'&&user.role==='admin') {
       const [data,publicData]=await Promise.all([read('/admin'),info()]);
       if(token===renderVersion){

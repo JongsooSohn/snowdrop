@@ -202,6 +202,17 @@ export function paintAlbumJobs(){
     }
     if(job.volatile){const note=document.createElement('small');note.textContent='기기 저장 공간이 부족합니다. 전송이 끝날 때까지 이 창을 열어 두세요.';row.append(note);}
     if(job.error){
+      if(job.failedSlot!=null){
+        const slot=job.failedSlot;
+        const file=memory.get(key(job,slot))??dbCall('photos','readonly',s=>s.get(key(job,slot)));
+        void Promise.resolve(file).then(photo=>photo&&photoPreview(photo)).then(thumb=>{
+          if(!row.isConnected||!thumb)return;
+          const img=new Image(),src=URL.createObjectURL(thumb);
+          img.alt=job.files[slot].name;
+          img.onload=img.onerror=()=>URL.revokeObjectURL(src);
+          img.src=src;row.prepend(img);
+        }).catch(()=>{});
+      }
       const detail=document.createElement('small');detail.textContent=(job.failedSlot!=null?(job.failedSlot+1)+'번 '+job.files[job.failedSlot].name+' · ':'')+job.error;row.append(detail);
       if(job.reselect){
         const input=document.createElement('input');input.type='file';input.multiple=true;input.accept='image/*';input.setAttribute('aria-label','전송할 원본 다시 선택');

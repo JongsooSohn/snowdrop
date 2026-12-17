@@ -5,7 +5,7 @@
   const all=['any','전체'];
   const yes=[all,['yes','있음'],['no','없음']];
   const structure=(feed)=>`<section class="finder">
-    <header class="finder-heading"><div><h1>선곡 도우미</h1><p>${feed?`${esc(feed)} 피드에 제안할 곡을 찾아보세요.`:'다음 합주에서 연주할 곡을 찾아보세요.'}</p></div><span class="nav-icon nav-songs" aria-hidden="true"></span></header>
+    <header class="finder-heading"><div><h1>선곡 도우미</h1><p>${feed?`${esc(feed)}에 제안할 곡을 찾아보세요.`:'다음 합주에서 연주할 곡을 찾아보세요.'}</p></div><span class="nav-icon nav-songs" aria-hidden="true"></span></header>
     <form class="finder-form" role="search" aria-label="선곡 검색">
       <div class="finder-search"><label class="field">곡 또는 아티스트<input type="search" name="q" autocomplete="off" maxlength="90" placeholder="곡 제목이나 아티스트를 입력하세요"></label><button class="primary">검색</button></div>
       <details class="finder-more"><summary>필터</summary><div class="finder-filters">${opt('origin','곡 분류',[all,['korean','국내곡'],['foreign','해외곡']])}${opt('genre','장르',[['','전체']])}${opt('vocal','보컬 구성',[all,['male','남성'],['female','여성'],['duet','듀엣']])}</div>

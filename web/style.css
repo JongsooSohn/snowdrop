@@ -751,8 +751,7 @@ html:has(.photo-viewer[open]) {overflow:hidden;overscroll-behavior:none}
 .feed-toggle input:checked+span {background:var(--brand);color:var(--on-brand);box-shadow:inset 0 0 0 1.5px var(--accent)}
 .feed-toggle input:focus-visible+span {outline:2px solid var(--accent);outline-offset:1px}
 .chat-compose-row .chat-submit {border-radius:.9rem;padding-inline:.8rem}
-.sharing-hint {display:none;margin-inline-start:3rem;color:var(--accent);font-weight:650}
-.chat-form:has(input[name=shared]:checked) .sharing-hint {display:block}
+.chat-audience strong {font-weight:650}
 .attach-choices,.emoji-picker {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.3rem}
 .chat-tools {position:absolute;z-index:3;inset-inline:0;bottom:calc(100% + .3rem);overflow:hidden;border-radius:1rem;pointer-events:none}
 .chat-tool-sheet {pointer-events:auto;padding:.7rem;background:var(--soft);border:1px solid var(--line);border-radius:inherit;max-height:min(40dvh,19rem);overflow-y:auto;overscroll-behavior:contain;transform:translateY(0);opacity:1;transition:transform 285ms cubic-bezier(.16,1,.3,1),opacity 165ms ease-out}
@@ -789,13 +788,22 @@ html:has(.photo-viewer[open]) {overflow:hidden;overscroll-behavior:none}
 .chat-audience {color:var(--muted);padding-inline:.4rem;line-height:1.55;font-size:.78rem;overflow-wrap:anywhere}
 .chat-audience .also-share,.chat-audience .album-scope,.chat-form:has([name=shared]:checked) .chat-only {display:none}
 .chat-form:has([name=shared]:checked) .also-share {color:var(--accent);display:inline}
-.chat-form:has(.upload-preview img) .album-scope {display:inline}
+.chat-form.has-media:has(.upload-preview li) .album-scope {display:inline}
 .notice-inline,.archive-status {padding:.76rem .9rem;font-size:.9rem;line-height:1.6;background:var(--soft);color:var(--ink);border-radius:.7rem;overflow-wrap:anywhere}
 .archive-status {display:flex;align-items:center;flex-wrap:wrap;gap:.45rem;justify-content:space-between;margin-block:.7rem}
-.direct-proposal {margin:0 0 .65rem;min-height:44px}
+.finder .direct-proposal {margin:0;min-height:44px}
+.finder-error:empty {display:none}
+.finder-tools .actions {flex-wrap:wrap}
+.finder-tools .actions button {min-height:44px}
+.finder-tools .finder-status {margin:0}
 #custom-track:not([hidden]) {display:grid;gap:.65rem}
 #share-dialog {max-height:88dvh;overflow-y:auto}
 .song-card,.poll-card,.album-transfer {overflow-wrap:anywhere}
 .song-card a {min-height:44px;display:inline-flex;align-items:center}
 .panel .vote {overflow-wrap:anywhere;min-height:44px}
 @media(min-width:850px){.board-choice:not([open])>summary{display:list-item}}
+
+.gallery-item {min-width:0;margin:0;display:flex;flex-direction:column;gap:.18rem}
+.gallery-item a {font-size:.78rem;color:var(--muted);padding:.34rem;text-align:center}
+.album-transfer img {width:3.5rem;height:3.5rem;object-fit:cover;border-radius:.45rem}
+.source-chat {padding:1rem;margin-block:.7rem;border-radius:1rem;background:var(--soft)}

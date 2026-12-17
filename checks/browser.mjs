@@ -169,6 +169,7 @@ try {
   await mobile.route('**/api/albums/*/data/**',async route=>{await uploadGate;await route.continue().catch(()=>{});});
   await dialog.getByRole('button',{name:'전송'}).click();
   await mobile.locator('#album-outbox progress').waitFor();
+  await mobile.getByRole('button',{name:'전송 취소'}).waitFor();
   await dialog.getByLabel('메시지',{exact:true}).fill('사진 업로드 중에도 대화합니다');
   await dialog.getByRole('button',{name:'전송'}).click();
   await mobile.locator('#chat-log .outgoing').filter({hasText:'사진 업로드 중에도 대화합니다'}).waitFor();
@@ -396,6 +397,7 @@ try {
   await mobile.route('**/api/catalog/options',route=>route.fulfill({json:{genres:['인디 록'],moods:['경쾌한']}}));
   await mobile.route('**/api/catalog?*',route=>{
     const query=new URL(route.request().url()).searchParams;
+    if(query.get('q')==='테스트 밴드')return route.fulfill({status:503,json:{error:'unavailable'}});
     const song={id:songId,title:'테스트 곡',artist:'테스트 밴드',metadata:{genres:['인디 록'],parts:['드럼']}};
     const items=query.get('q')==='검색 결과 없음'?[]:[song];
     return route.fulfill({json:{items,total:items.length,next:null}});
@@ -403,6 +405,9 @@ try {
   await navigate('선곡');
   await mobile.getByRole('heading',{name:'테스트 곡',exact:true}).waitFor();
   const query=mobile.getByRole('searchbox',{name:'곡 또는 아티스트'});
+  await query.fill('테스트 밴드');
+  await mobile.getByText(/저장된 곡에서 검색 중/).waitFor();
+  await mobile.getByRole('heading',{name:'테스트 곡',exact:true}).waitFor();
   await query.fill('검색 결과 없음');
   await mobile.getByText('조건에 맞는 곡이 없습니다.',{exact:false}).waitFor();
   await mobile.getByRole('button',{name:'필터 초기화'}).click();
@@ -435,7 +440,8 @@ try {
   };
   const privateChat=await post('/chat/'+feed,{text:'팀 채팅 전용',file:{mime:'image/webp',name:'채팅 전용 사진',data:firstPhoto.toString('base64')}});
   const gallery=await memberGet('/channels/'+team+'/gallery');
-  assert.ok(gallery.items.some(x=>x.post===privateChat.id));
+  assert.ok(gallery.items.some(x=>x.post===privateChat.id&&x.chat));
+  assert.equal((await memberGet('/messages/'+privateChat.id)).body,'팀 채팅 전용');
   assert.ok((await memberGet('/chat/'+feed)).items.some(x=>x.id===privateChat.id));
   const partnerFeed=(await (await admin.get('/api/session')).json()).channels.find(c=>c.id===partner).feeds[0].id;
   const outside=await post('/chat/'+partnerFeed,{text:'다른 팀 대화',shared:true});
@@ -479,6 +485,12 @@ try {
     await post('/admin/template',{channel,weekday:2,start:1200,priority:index});
     if(index<2)await post('/admin/template',{channel,weekday:3,start:1200,priority:index});
   }
+  // The third team shares the member with the first. Preview must flag the overlap.
+  await staffMobile.getByRole('button',{name:'자동 채우기 미리보기'}).click();
+  await staffMobile.getByText(/같은 회원이 있습니다/).first().waitFor();
+  assert.equal(await board.locator('tbody').nth(1).locator('.proposed').count(),2);
+  await staffMobile.getByRole('button',{name:'미리보기 닫기'}).click();
+  await post('/channels/'+third+'/members',{person:person.id,action:'remove'});
   await staffMobile.getByRole('button',{name:'자동 채우기 미리보기'}).click();
   await board.getByText('편성 예정',{exact:true}).first().waitFor();
   const tuesday=board.locator('tbody').nth(1);
@@ -499,6 +511,27 @@ try {
   await staffMobile.getByLabel('금액 (지출은 음수)').fill('-1000');
   await staffMobile.getByRole('button',{name:'장부 기록'}).click();
   await staffMobile.getByText('관리 화면 검증',{exact:false}).waitFor();
+  await post('/events',{channel:team,title:'곡 확정 검증',day:'2099-11-01',kind:'rehearsal',start:1200,finish:1320,room:'R'});
+  await mobile.goto(origin+'/#/songs/share/'+feed);
+  await mobile.getByRole('button',{name:'곡 직접 제안'}).click();
+  await share.getByLabel('곡 제목',{exact:true}).fill('직접 고른 곡');
+  await share.getByLabel('아티스트',{exact:true}).fill('연습 밴드');
+  await share.getByRole('button',{name:'제안 게시'}).click();
+  await mobile.getByText('직접 고른 곡',{exact:true}).waitFor();
+  await mobile.getByRole('link',{name:'투표',exact:true}).click();
+  await mobile.getByText('제안곡으로 투표 만들기').click();
+  await mobile.getByRole('checkbox',{name:/직접 고른 곡/}).check();
+  await mobile.getByRole('checkbox',{name:/테스트 곡/}).check();
+  await mobile.getByRole('button',{name:'선곡 투표 시작'}).click();
+  await mobile.getByRole('heading',{name:'다음 합주에서 어떤 곡을 연주할까요?'}).waitFor();
+  await staffMobile.goto(origin+'/#/channels/'+team+'/polls');
+  await staffMobile.getByText('결과 확인 후 연습곡 확정').click();
+  await staffMobile.getByLabel('확정할 곡').selectOption('0');
+  await staffMobile.getByLabel('키',{exact:true}).fill('D');
+  await staffMobile.screenshot({path:shots+'/confirm-track.png',animations:'disabled'});
+  staffMobile.once('dialog',d=>d.accept());
+  await staffMobile.getByRole('button',{name:'투표 종료 및 연습곡 확정'}).click();
+  await staffMobile.getByRole('heading',{name:'연습곡 1곡'}).waitFor();
   await staffMobile.close();
   const {code}=await post('/recovery-code',{password:'test-only-operations-password',person:person.id});
   await post('/recover',{email:person.email,code,password:'new-test-only-password'});

@@ -22,6 +22,7 @@ function paintAttachments(form){
       });
     }
   }
+  form.classList.toggle('has-media',attachments.some(({file})=>/^(image|video)\//.test(file.type)));
   form.querySelector('.upload-preview').innerHTML=attachments.map(({file,url},i)=>
     `<li>${url&&i<6?`<img src="${url}" alt="">`:`<span>${file.type.startsWith('image/')?'사진':file.type.startsWith('video/')?'동영상':'파일'}</span>`}<button type="button" data-action="remove-file" data-value="${i}" aria-label="${esc(file.name)} 제외">×</button><small>${esc(file.name)}</small></li>`).join('');
 }

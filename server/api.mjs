@@ -301,6 +301,12 @@ export function createApi(db, config) {
   }
   post('/feed'+id,'active',ctx=>writePost(ctx,false));
   post('/chat'+id,'active',ctx=>writePost(ctx,true));
+  get('/messages'+id,'active',({args,user})=>{
+    const post=visiblePost(db,user,idOf(args[0]),true);
+    const item=feedPage(db,post.feed,post.id-1,post.id+1,1,user.id,true,'chat').items[0];
+    if(!item)fail(404,'채팅 원문을 찾을 수 없습니다.');
+    return item;
+  });
   get('/posts'+id,'active',({args,user,query})=>{
     const post=visiblePost(db,user,idOf(args[0]));
     return {...feedPage(db,post.feed,post.id-1,post.id+1,1,user.id,query.get('preview')==='1').items[0],feed:post.feed,channel:post.channel};
@@ -334,7 +340,7 @@ export function createApi(db, config) {
   get('/channels'+id+'/gallery','active',({args,user,query}) => {
     const channel = idOf(args[0]);
     const scope = channelAccess(db,user,channel);
-    const items = db.all(`SELECT m.id,m.mime,m.name,m.post,af.preview FROM media m LEFT JOIN album_files af ON af.media=m.id JOIN posts p ON p.id=m.post
+    const items = db.all(`SELECT m.id,m.mime,m.name,m.post,af.preview,EXISTS(SELECT 1 FROM chat_posts ch WHERE ch.post=p.id) AS chat FROM media m LEFT JOIN album_files af ON af.media=m.id JOIN posts p ON p.id=m.post
       JOIN feeds f ON f.id=p.feed WHERE f.channel=? AND p.id>? AND m.id<? AND (m.mime LIKE 'image/%' OR m.mime LIKE 'video/%') ORDER BY m.id DESC LIMIT 25`,
       channel,scope.after_post,query.has('before')?idOf(query.get('before')):Number.MAX_SAFE_INTEGER);
     const next = items.length===25?items[23].id:null;

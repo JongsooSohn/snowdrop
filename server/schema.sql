@@ -115,6 +115,17 @@ CREATE TABLE IF NOT EXISTS songs (
   metadata TEXT NOT NULL DEFAULT '{}' CHECK(json_valid(metadata)),
   UNIQUE(title,artist)
 );
+CREATE INDEX IF NOT EXISTS songs_catalog_id ON songs(json_extract(metadata,'$.catalogId'));
+CREATE TABLE IF NOT EXISTS catalog_sync (
+  id INTEGER PRIMARY KEY CHECK(id=1),
+  scheduled INTEGER NOT NULL,
+  page INTEGER NOT NULL DEFAULT 1,
+  total INTEGER,
+  changed INTEGER NOT NULL DEFAULT 0,
+  skipped INTEGER NOT NULL DEFAULT 0,
+  restarts INTEGER NOT NULL DEFAULT 0,
+  completed INTEGER
+);
 CREATE TABLE IF NOT EXISTS song_posts (
   post INTEGER PRIMARY KEY REFERENCES posts(id) ON DELETE CASCADE, song INTEGER NOT NULL REFERENCES songs(id)
 );

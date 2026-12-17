@@ -1,6 +1,7 @@
 import {albumUploadPath,albumService,receivePart,sqliteAlbumStore} from '../server/albums.mjs';
 import { DurableObject } from 'cloudflare:workers';
 import { randomBytes } from 'node:crypto';
+import { beginCatalogSync, syncCatalogPage } from '../server/catalog-sync.mjs';
 import { createApi } from '../server/api.mjs';
 import { bootstrapAdmin } from '../server/bootstrap-admin.mjs';
 import { RequestError } from '../server/validation.mjs';
@@ -74,6 +75,22 @@ export class SnowdropCommunity extends DurableObject {
     this.env = env;
   }
 
+  async startCatalogSync(scheduledTime){
+    const job=beginCatalogSync(this.db,scheduledTime);
+    if(job.scheduled===scheduledTime&&!job.completed){
+      await this.ctx.storage.setAlarm(Date.now()+1000);
+      console.log('Catalog sync scheduled',job.scheduled,job.page);
+    }
+  }
+
+  async alarm(){
+    // Let Cloudflare retry a failed fetch or transaction at the saved page.
+    const job=await syncCatalogPage(this.db);
+    if(!job)return;
+    if(job.completed)console.log('Catalog sync complete',job);
+    else await this.ctx.storage.setAlarm(Date.now()+3000);
+  }
+
   authorizeAlbum(request){
     try{return Response.json(this.albums.authorize(new URL(request.url),Object.fromEntries(request.headers)));}
     catch(error){return uploadError(error);}
@@ -113,6 +130,9 @@ export class SnowdropCommunity extends DurableObject {
 }
 
 export default {
+  async scheduled(controller,env){
+    await env.SNOWDROP_COMMUNITY.getByName(dbName).startCatalogSync(controller.scheduledTime);
+  },
   async fetch(request,env) {
     const {pathname} = new URL(request.url);
     if(request.method==='PUT'&&env.ALBUM_FILES&&albumUploadPath.test(pathname)){

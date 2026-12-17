@@ -37,7 +37,7 @@ function cleanSong(raw) {
   const parts = Array.isArray(raw.parts) ? partLabels.filter((_,i)=>raw.parts[i]===true||raw.parts[i]===1) : [];
   const difficulty = typeof raw.profile?.difficulty==='number'?String(raw.profile.difficulty):boundedString(raw.profile?.difficulty,55);
   return {id:raw.id,title,artist,genre:genres.join(' · '),difficulty,
-    metadata:{genres,parts,sources:sheetSources(raw.sources),origin:raw.origin==='K'||raw.origin==='F'?raw.origin:'',
+    metadata:{catalogId:raw.id,genres,parts,sources:sheetSources(raw.sources),origin:raw.origin==='K'||raw.origin==='F'?raw.origin:'',
       year:positive(raw.releaseYear,2100),bpm:positive(raw.bpm,350),moods:boundedList(raw.moodTags,5),
       summary:boundedString(raw.profile?.summary,280)}};
 }
@@ -71,6 +71,26 @@ async function catalogFetch(u,timeout){
     throw error;
   }finally{clearTimeout(timer);}
 }
+// Read the entire library, including songs outside the default band lineup.
+// The upstream limit is 100. Never treat a truncated response as the last page.
+async function getSyncPage(page,expectedTotal) {
+  const size=100;
+  const url=new URL('/api/songs',CATALOG_ORIGIN);
+  url.search=new URLSearchParams({sort:'registered',baseBand:'false',page,limit:size}).toString();
+  const data=await catalogFetch(url,15000);
+  if(expectedTotal!=null&&Number.isSafeInteger(data.total)&&data.total>0&&expectedTotal!==data.total){
+    return {total:data.total};
+  }
+  const remaining=data.total-(page-1)*size;
+  if(!Number.isSafeInteger(data.total)||remaining<=0||data.page!==page||data.limit!==size||
+     !Array.isArray(data.songs)||data.songs.length!==Math.min(size,remaining)){
+    throw new Error('Incomplete catalog page '+page);
+  }
+  const items=data.songs.map(cleanSong).filter(Boolean);
+  if(!items.length)throw new Error('No valid songs on page '+page);
+  return {items,total:data.total,skipped:data.songs.length-items.length,last:remaining<=size};
+}
+
 async function getCatalog(input) {
   const u=catalogRequest(input);
   const data=await catalogFetch(u,6500);
@@ -87,4 +107,4 @@ async function getCatalogOptions(){
   catalogOptions={updated:Date.now(),data};
   return data;
 }
-export { getCatalog, getCatalogOptions, sheetSources };
+export { getCatalog, getCatalogOptions, getSyncPage, sheetSources };

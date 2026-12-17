@@ -69,7 +69,17 @@
           "binding": "ALBUM_FILES",
           "bucket_name": "snowdrop-albums-dev"
         }
-      ]
+      ],
+      "triggers": {
+        "crons": [
+          "0 0 * * TUE"
+        ]
+      }
     }
+  },
+  "triggers": {
+    "crons": [
+      "0 0 * * TUE"
+    ]
   }
 }

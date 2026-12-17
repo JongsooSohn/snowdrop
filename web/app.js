@@ -218,7 +218,7 @@ import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js'
       </div></fieldset>
       ${select('font','글자 크기',[['small','작게'],['normal','기본'],['large','크게'],['largest','아주 크게']]).replace('value="'+user.settings.font+'"','value="'+user.settings.font+'" selected')}
       <p class="panel padded theme-example">미리보기 · 이번 주 합주는 오후 8시입니다.</p><button class="primary">설정 저장</button><output aria-live="polite"></output></form>`;
-    return `${heading(user.status==='pending'?'가입 승인 대기':'내 정보',user.name+' · '+(states[user.status]??''))}<div class="stack">${user.status==='pending'?'<p class="panel padded">가입 신청을 받았습니다. 운영진이 승인하면 메인 채널과 배정된 팀 채널을 이용할 수 있습니다.</p>':''}
+    return `${heading(user.status==='pending'?'가입 승인 대기':'내 정보·설정',user.name+' · '+(states[user.status]??''))}<div class="stack">${user.status==='pending'?'<p class="panel padded">가입 신청을 받았습니다. 운영진이 승인하면 메인 채널과 배정된 팀 채널을 이용할 수 있습니다.</p>':''}
       ${user.status==='active'?account.channels.filter(c=>c.kind==='team'&&c.membership).map(c=>`<div class="actions"><strong>${esc(c.name)}</strong><a class="inline" href="#/channels/${c.id}/chat">팀 채팅</a><a class="inline" href="#/channels/${c.id}/calendar">팀 일정</a></div>`).join(''):''}
       <details class="panel padded"><summary>환경설정</summary>${form}</details>
       <details class="panel padded" ${account.archives.length?'open':''}><summary>보관함</summary>
@@ -226,7 +226,7 @@ import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js'
         <form class="form" data-form="restore">${field('backup','기록 백업 복원','type="file" accept=".json,application/json" multiple required')}<button class="secondary">백업 열기</button></form>
       </details>
       <details class="panel padded"><summary>회비 납부</summary><p>온라인 납부 준비 중</p><div id="dues"></div></details>
-      ${user.role==='admin'&&user.status==='active'?'<a class="secondary" href="#/admin">운영진 화면 열기</a>':''}
+      ${user.role==='admin'&&user.status==='active'?'<a class="secondary" href="#/admin">운영 관리 열기</a>':''}
       ${recoveryCodeForm()}
       ${button('로그아웃','logout')}
       </div>`;
@@ -395,7 +395,7 @@ import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js'
       }
     } else if(view.name==='channels') memberContent(user,'channels',heading('채널')+menuList(channels));
     else if(view.name==='calendar'){
-      memberContent(user,'calendar',heading('합주 일정')+'<section id="my-practice"></section><div id="calendar"></div>');
+      memberContent(user,'calendar',heading('합주 시간표')+'<section id="my-practice"></section><div id="calendar"></div>');
       await Promise.all([renderCalendar('calendar',0,token),page('/calendar/upcoming',{ttl:30_000}).then(events=>{
         const {from,until}=dates();
         const upcoming=events.filter(e=>e.day&&(cal.mode!=='week'||e.day<from||e.day>until));
@@ -459,7 +459,7 @@ import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js'
     } else {
       const main=channels.find(c=>c.kind==='main');
       memberContent(user,'home',heading(user.name+'님, 안녕하세요.')+
-        `<div class="stack"><a href="#/calendar" class="panel padded"><h2>이번 주 합주</h2><p>합주시간표 확인 →</p></a>${main?`<a href="#/channels/${main.id}" class="panel padded"><h2>스노우드롭 메인 채널</h2><p>공지와 피드 열기 →</p></a>`:''}${menuList(channels.filter(c=>c.kind!=='main'))}</div>`);
+        `<div class="stack"><a href="#/calendar" class="panel padded"><h2>이번 주 합주</h2><p>합주 시간표 확인 →</p></a>${main?`<a href="#/channels/${main.id}" class="panel padded"><h2>스노우드롭 메인 채널</h2><p>공지와 피드 열기 →</p></a>`:''}${menuList(channels.filter(c=>c.kind!=='main'))}</div>`);
     }
   }
   function showPractice(){

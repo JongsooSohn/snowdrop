@@ -62,30 +62,37 @@ import { recoveryCodeForm,esc,button,field,select,checks,empty,hour } from './vi
       ${teams.length?on('slot-event','합주 저장',select('channel','합주 팀',channelOptions(teams))+'<input type="hidden" name="day"><input type="hidden" name="start"><input type="hidden" name="room"><p class="compose-error" role="alert"></p>'):'<p>팀과 채널 메뉴에서 팀을 먼저 만들어 주세요.</p>'}
       ${button('닫기','close-slot')}</dialog>`;
   }
-  const adminSections = [
-    ['members','가입 신청과 회원'],['channels','팀과 채널'],['public','홈페이지와 팀 모집'],
-    ['practice','합주 편성'],['dues','회비'],['ledger','장부'],['songs','선곡 카탈로그'],
+  const adminGroups = [
+    ['회원과 팀',[['members','가입·회원'],['channels','팀·채널'],['public','소개·모집']]],
+    ['합주와 음악',[['practice','합주 편성'],['songs','곡 관리']]],
+    ['회계',[['dues','회비 관리'],['ledger','입출금 장부']]],
   ];
+  const adminLabels=new Map(adminGroups.flatMap(([,links])=>links));
   function administration(section,people,teams,panels) {
-    const active = adminSections.find(([id])=>id===section)??adminSections[0];
     const metrics = [
       ['승인 대기',people.filter(person=>person.status==='pending').length],
       ['활동 중',people.filter(person=>person.status==='active').length],
       ['밴드 팀',teams.length],
     ];
-    const menu = adminSections.map(([id,label])=>`<a href="#/admin/${id}"${id===active[0]?' aria-current="page"':''}>${label}</a>`).join('');
-    const counts = metrics.map(([label,count])=>`<div><dt>${label}</dt><dd>${count.toLocaleString('ko-KR')}</dd></div>`).join('');
-    return `<section class="operations ${active[0]==='practice'?'practice-ops':''}">
-      <header class="ops-heading"><h1>운영진</h1><p>회원 승인, 팀 운영, 합주와 회계를 관리합니다.</p></header>
-      ${active[0]==='practice'?'':`<dl class="ops-metrics">${counts}</dl>`}
+    const menu=adminGroups.map(([title,links])=>`<div class="ops-group" role="group" aria-label="${title}">
+      <strong>${title}</strong>${links.map(([id,label])=>`<a href="#/admin/${id}"${id===section?' aria-current="page"':''}>
+        <span>${label}</span><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m6 3 5 5-5 5"/></svg></a>`).join('')}</div>`).join('');
+    if(!adminLabels.has(section)){
+      const counts=metrics.map(([label,count])=>`<div><dt>${label}</dt><dd>${count.toLocaleString('ko-KR')}</dd></div>`).join('');
+      return `<section class="operations ops-overview"><header class="ops-heading"><h1>운영 관리</h1></header>
+        <dl class="ops-metrics">${counts}</dl><nav class="ops-directory" aria-label="운영 메뉴">${menu}</nav></section>`;
+    }
+    return `<section class="operations ${section==='practice'?'practice-ops':''}">
+      <a class="ops-return" href="#/admin"><span aria-hidden="true">‹</span> 운영 관리</a>
       <div class="ops-layout"><nav class="ops-menu" aria-label="운영 메뉴">${menu}</nav>
-        <div class="ops-body"><section aria-labelledby="ops-section-title"><h2 id="ops-section-title">${active[1]}</h2>${panels[active[0]]}</section></div>
+        <div class="ops-body"><section aria-labelledby="ops-section-title"><h1 id="ops-section-title">${adminLabels.get(section)}</h1>${panels[section]}</section></div>
       </div>
     </section>`;
   }
   function adminView(data,info,section) {
     const {people,channels,members,recruitment,templates,ledger,dues}=data;
     const teams=channelOptions(channels.filter(c=>c.kind==='team')), all=channelOptions(channels), users=peopleOptions(people);
+    if(!adminLabels.has(section))return administration(null,people,teams);
     const memberRows = people.map(p=>{
       const a=p.application, requested=channels.find(c=>c.id===a.requestedChannel);
       return `<li><details><summary><strong>${esc(p.name)}</strong><span class="ops-status" data-state="${esc(p.status)}">${esc(states[p.status])}</span></summary><p>${esc(p.email)}</p>
@@ -112,7 +119,7 @@ import { recoveryCodeForm,esc,button,field,select,checks,empty,hour } from './vi
         (teams.length?on('template','반복 합주 등록',select('channel','팀',teams)+select('weekday','요일',weekdayOptions)+
          select('start','시작 시간',startOptions)+field('priority','같은 시간대의 편성 순서','type="number" value="0" min="0" max="99" required')+select('room','고정 합주실 (선택)',roomOptions)):'')+
         '</details><details class="practice-options"><summary>다른 기간 자동 편성</summary>'+on('autofill','기간 미리보기',`<div class="row">${field('from','시작일','type="date" required')}${field('until','종료일','type="date" required')}</div>`)+
-        '<div id="schedule-preview"></div></details>'+row('기타 시간·행사 추가',eventForm(all,true))+'<a class="inline" href="#/calendar">합주시간표 열기</a>',
+        '<div id="schedule-preview"></div></details>'+row('기타 시간·행사 추가',eventForm(all,true))+'<a class="inline" href="#/calendar">합주 시간표 열기</a>',
       dues: `<ul class="admin-list">${dues.map(d=>`<li>${esc(d.month)} · ${esc(people.find(p=>p.id===d.person)?.name)} · ${d.amount.toLocaleString('ko-KR')}원 · ${d.paid?'납부':'미납'}${d.linked?' · 장부 연결':''}</li>`).join('')}</ul>`+
         on('dues','회비 저장',select('person','회원',users)+field('month','귀속 월','type="month" required')+field('amount','금액','type="number" min="0" required')+
         '<label class="consent"><input name="paid" type="checkbox">납부 완료</label><label class="consent"><input name="link" type="checkbox">수납액을 장부 수입으로 기록</label><small>이미 수기로 기입했다면 선택하지 마세요. 연결 후에는 납부액 변경과 취소 시 차액이 장부에 자동 기록됩니다.</small>'),

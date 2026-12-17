@@ -20,7 +20,7 @@
       </main><footer class="wrap footer"><strong>Snowdrop</strong><span>수원 · 인계동</span></footer>`;
   }
   function publicForm(view,info,hire,ownerInvite=false) {
-    if(view==='recover') return `<header class="mast public-form-mast"><a class="brand" href="#/">Snowdrop</a></header><main class="form-page public-form"><h1>비밀번호 재설정</h1><p>내 정보에서 보관한 복구 코드를 입력하세요. 코드가 없으면 운영진에게 본인 확인 후 임시 코드 발급을 요청하세요.</p><form class="panel form" data-form="recover">${field('email','가입 이메일','type="email" autocomplete="username" required')}${field('code','복구 코드','autocomplete="off" maxlength="32" required')}${field('password','새 비밀번호','type="password" minlength="10" maxlength="128" autocomplete="new-password" required')}<button class="primary">비밀번호 변경</button></form><a class="inline" href="#/login">로그인으로 돌아가기</a></main>`;
+    if(view==='recover') return `<header class="mast public-form-mast"><a class="brand" href="#/">Snowdrop</a></header><main class="form-page public-form"><h1>비밀번호 재설정</h1><p>내 정보·설정에서 보관한 복구 코드를 입력하세요. 코드가 없으면 운영진에게 본인 확인 후 임시 코드 발급을 요청하세요.</p><form class="panel form" data-form="recover">${field('email','가입 이메일','type="email" autocomplete="username" required')}${field('code','복구 코드','autocomplete="off" maxlength="32" required')}${field('password','새 비밀번호','type="password" minlength="10" maxlength="128" autocomplete="new-password" required')}<button class="primary">비밀번호 변경</button></form><a class="inline" href="#/login">로그인으로 돌아가기</a></main>`;
     const login=view==='login';
     return `<header class="mast public-form-mast"><a class="brand" href="#/">Snowdrop</a><a href="#/" class="inline">홈페이지</a></header>
     <main class="form-page public-form">${heading(ownerInvite?'운영진 계정 활성화':login?'로그인':'회원가입 신청',ownerInvite?'초대받은 이메일 주소를 입력해 주세요.':hire?`${hire.name} 팀 지원`:'')}
@@ -44,15 +44,26 @@
     <p><a class="inline" href="#/${login?'apply':'login'}">${login?'가입 신청하기':'이미 신청하셨나요? 로그인'}</a></p></main>`;
   }
   const navIcon = (to) => `<span class="nav-icon nav-${to}" aria-hidden="true"></span>`;
+  const gear='<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m9 3-1 2-2 .9-2.2-.1-1.5 2.7 1.3 1.9v3.2l-1.3 1.9 1.5 2.7 2.2-.1 2 .9 1 2h5l1-2 2-.9 2.2.1 1.5-2.7-1.3-1.9v-3.2l1.3-1.9-1.5-2.7-2.2.1-2-.9-1-2z"/><circle cx="11.5" cy="12" r="3"/></svg>';
   function shell(user,view,channels,content,channel=0) {
     const active=user.status==='active', channelPage=view==='home'||view==='channel';
-    const link=(path,name,current)=>`<a href="#/${path}"${current?' aria-current="page"':''}>${esc(name)}</a>`;
-    const mine=channels.filter(c=>c.kind!=='main'&&c.membership);
-    const menu=[...(active?[link('home','홈',view==='home'),...mine.map(c=>link('channels/'+c.id,c.name,c.id===channel)),link('calendar','합주 일정',view==='calendar'),link('songs','선곡',view==='songs')]:[]),
-      link('account','내 정보',view==='account'),active&&user.role==='admin'?link('admin','운영진',view==='admin'):''].join('');
-    const label=view==='channel'?channels.find(c=>c.id===channel)?.name:'메뉴';
+    const currentChannel=channels.find(c=>c.id===channel);
+    const home=view==='home'||currentChannel?.kind==='main';
+    const link=(path,name,current,icon)=>`<a href="#/${path}"${current?' aria-current="page"':''}>
+      ${icon==='admin'?gear:navIcon(icon)}<span>${esc(name)}</span>${current?'<svg class="menu-check" aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="m4 10 4 4 8-9"/></svg>':''}</a>`;
+    const group=(name,links)=>links.length?`<div class="menu-group" role="group" aria-label="${name}"><strong>${name}</strong>${links.join('')}</div>`:'';
+    const joined=kind=>channels.filter(c=>c.kind===kind&&c.membership).map(c=>link('channels/'+c.id,c.name,c.id===channel,'channels'));
+    const menu=[
+      active?link('home','전체 피드',home,'home'):'',
+      active?group('내 팀',joined('team')):'',
+      active?group('참여 채널',joined('other')):'',
+      active?group('합주 준비',[link('calendar','합주 시간표',view==='calendar','calendar'),link('songs','선곡 도우미',view==='songs','songs')]):'',
+      group('내 계정',[link('account','내 정보·설정',view==='account','account'),
+        ...(active&&user.role==='admin'?[link('admin','운영 관리',view==='admin','admin')]:[])]),
+    ].join('');
+    const label=view==='channel'&&!home&&currentChannel?currentChannel.name:'메뉴';
     return `<header class="mast member-mast"><a class="brand" href="#/home">Snowdrop</a>
-      <details class="site-menu"><summary aria-label="주 메뉴">${esc(label||'메뉴')} <span aria-hidden="true">⌄</span></summary><nav aria-label="주 메뉴">${menu}</nav></details></header>
+      <details class="site-menu"><summary aria-label="주 메뉴 · ${esc(label)}"><b>${esc(label)}</b><span aria-hidden="true">⌄</span></summary><nav aria-label="주 메뉴">${menu}</nav></details></header>
       <div class="member-layout wrap${channelPage?' channel-page':''}"><main class="member-content" id="main">${content}</main></div>`;
   }
   const glyphs={
@@ -94,15 +105,14 @@
   function channelView(c,tab,feed,manager,home=false) {
     const route=home?'#/home':'#/channels/'+c.id;
     const title=c.kind==='main'?'메인 채널':c.name;
-    const tabs=[['feed','피드'],['chat','채팅'],['gallery','갤러리'],['calendar','일정'],['polls','투표']];
+    const tabs=[['feed','피드'],['chat','채팅'],['gallery','갤러리'],['calendar',c.kind==='main'?'동호회 일정':c.kind==='team'?'팀 일정':'채널 일정'],['polls','투표']];
     const first=c.feeds[0]?.id;
     const suffix=feed&&feed!==first?'/'+feed:'';
     const switcher=c.feeds.length>1?`<select id="feed-switch" aria-label="피드 선택">${c.feeds.map(f=>`<option value="${f.id}" ${f.id===feed?'selected':''}>${esc(f.name)}</option>`).join('')}</select>`:'';
-    const gear='<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m9 3-1 2-2 .9-2.2-.1-1.5 2.7 1.3 1.9v3.2l-1.3 1.9 1.5 2.7 2.2-.1 2 .9 1 2h5l1-2 2-.9 2.2.1 1.5-2.7-1.3-1.9v-3.2l1.3-1.9-1.5-2.7-2.2.1-2-.9-1-2z"/><circle cx="11.5" cy="12" r="3"/></svg>';
     return `<h1 class="accessible-title">${esc(title)}</h1>
       <nav class="stream-tabs channel-tabs" aria-label="채널 메뉴">${tabs.map(([t,label])=>`<a href="${route}/${t}${suffix}"${tab===t?' aria-current="page"':''}>${label}</a>`).join('')}
       ${manager?`<a class="manage-gear" href="${route}/manage" aria-label="채널 관리" title="채널 관리"${tab==='manage'?' aria-current="page"':''}>${gear}</a>`:''}</nav>
-      ${tab==='feed'?`<section class="timeline"><div class="timeline-tools"><div><h2>최근 글</h2>${c.kind==='main'?'':switcher}</div>${feed?`<a class="song-proposal" href="#/songs/share/${feed}">${navIcon('songs')}곡 제안</a>`:''}</div>
+      ${tab==='feed'?`<section class="timeline"><div class="timeline-tools"><div><h2>${c.kind==='main'?'전체 피드':esc(c.name)+' 피드'}</h2>${c.kind==='main'?'':switcher}</div>${feed?`<a class="song-proposal" href="#/songs/share/${feed}">${navIcon('songs')}곡 제안</a>`:''}</div>
         <div id="next-rehearsal"></div><div id="pinned"></div><section id="feed-results" aria-label="게시글"></section><div id="next" class="page-sentinel"></div></section>`
       :tab==='chat'?`<section class="chat-pane"><header><h2>${c.kind==='main'?'전체 회원 채팅':esc(c.name)+' 채팅'}</h2>${switcher}</header>
         <div class="chat-scroll"><button hidden type="button" id="older-chat" class="secondary">이전 대화 보기</button><div id="chat-log" aria-label="채팅 메시지"></div><div id="album-outbox" data-feed="${feed}" aria-live="polite"></div></div>
@@ -185,7 +195,7 @@
     const chatLabel=kind==='main'?'전체 회원 채팅':kind==='team'?'팀 채팅':'채널 채팅';
     return `${heading(e.name+' 합주',e.day+' · '+hour(e.start)+'–'+hour(e.finish)+' · '+e.room)}
       <div class="stack"><div class="actions"><a class="primary" href="${route}/chat">${chatLabel}</a>
-      <a class="secondary" href="${route}/polls">선곡 투표</a><a class="inline" href="#/calendar">합주 일정</a></div>
+      <a class="secondary" href="${route}/polls">선곡 투표</a><a class="inline" href="#/calendar">합주 시간표</a></div>
       <h2>연습곡 ${e.tracks.length}곡</h2>${e.tracks.map(t=>`<section class="panel padded">
         <h3>${esc(t.title)} · ${esc(t.artist)}</h3><p>${esc([t.music_key,t.bpm?t.bpm+' BPM':''].filter(Boolean).join(' · '))}</p>
         <p>${esc(t.notes)}</p><div class="actions">${t.reference?`<a class="inline" href="${esc(t.reference)}" target="_blank" rel="noopener noreferrer">참고 자료 ↗</a>`:''}

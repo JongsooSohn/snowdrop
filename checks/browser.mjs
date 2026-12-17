@@ -122,9 +122,11 @@ try {
   await dialog.getByRole('button',{name:'전송'}).click();
   await dialog.getByText('내용을 입력하거나 첨부 파일을 선택해 주세요.').waitFor();
   await dialog.getByLabel('메시지').fill('다음 주 선곡 의견을 받습니다.');
+  const sharingHint=dialog.getByText('채팅과 피드에 공유',{exact:true});
+  await sharingHint.waitFor({state:'hidden'});
   await dialog.getByLabel('피드로 보내기').check();
-  assert.equal(await dialog.getByRole('alert').isVisible(),false);
-  assert.equal(await dialog.locator('.sharing-hint').isVisible(),true);
+  await sharingHint.waitFor({state:'visible'});
+  await dialog.getByRole('alert').waitFor({state:'hidden'});
   assert.equal(await dialog.locator('input[type=file]:visible').count(),0);
   const plus=dialog.getByRole('button',{name:'첨부 메뉴'});
   const beforeTools=await plus.boundingBox();
@@ -171,6 +173,7 @@ try {
   await dialog.getByRole('button',{name:'전송'}).click();
   await mobile.locator('#album-outbox progress').waitFor();
   await mobile.getByRole('button',{name:'전송 취소'}).waitFor();
+  await sharingHint.waitFor({state:'hidden'});
   await dialog.getByLabel('메시지',{exact:true}).fill('사진 업로드 중에도 대화합니다');
   await dialog.getByRole('button',{name:'전송'}).click();
   await mobile.locator('#chat-log .outgoing').filter({hasText:'사진 업로드 중에도 대화합니다'}).waitFor();
@@ -622,7 +625,7 @@ try {
   await dialog.getByLabel('메시지',{exact:true}).fill('합주 100장 검증');
   const originals=Array.from({length:100},(_,i)=>Buffer.concat([gif.subarray(0,-1),Buffer.from([0x21,0xfe,1,i,0,0x3b])]));
   await dialog.locator('[data-picker=visual]').setInputFiles(originals.map((buffer,i)=>({name:'합주-'+i+'.gif',mimeType:'image/gif',buffer})));
-  await dialog.locator('.album-scope').waitFor();
+  await dialog.getByText(/갤러리에 저장/).waitFor();
   await dialog.getByLabel('피드로 보내기').check();
   await dialog.getByRole('button',{name:'전송'}).click();
   await mobile.locator('#chat-log').getByText('합주 100장 검증',{exact:true}).waitFor({timeout:90000});

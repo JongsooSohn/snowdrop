@@ -159,12 +159,8 @@ export function openPhoto(control){
     // Keep the preview visible while the private original is loading.
     if(photo.dataset.original&&new URL(photo.dataset.original,document.baseURI).href!==image.src){
       const full=new Image();
-      full.alt=photo.alt;
-      full.draggable=false;
       full.onload=()=>{
-        if(image.parentNode!==stage)return;
-        full.style.setProperty('--photo-ratio',full.naturalWidth/full.naturalHeight);
-        image.replaceWith(full);
+        if(image.parentNode===stage)image.src=full.src;
       };
       full.src=photo.dataset.original;
     }
@@ -256,8 +252,12 @@ export function openPhoto(control){
       drag=null;stage.style.removeProperty('transform');move(dx<0?1:-1);
     }else resetDrag();
   };
-  dialog.onpointercancel=dialog.onlostpointercapture=event=>{
+  dialog.onpointercancel=event=>{
     if(event.pointerId===drag?.id)resetDrag();
+  };
+  dialog.onlostpointercapture=event=>{
+    // Touch initially captures the image or handle. Its release bubbles when the dialog takes over.
+    if(event.target===dialog&&event.pointerId===drag?.id)resetDrag();
   };
   dialog.onclick=event=>{
     if(ignoreTap&&event.detail){ignoreTap=false;return;}

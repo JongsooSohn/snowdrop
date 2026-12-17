@@ -402,10 +402,10 @@ export function createApi(db, config) {
     if(event.finish<=event.start || (kind==='rehearsal'&&!event.room)) fail(400,'시간과 합주실을 확인해 주세요.');
     return db.transaction(()=>{availability(db,event);
       if(kind==='rehearsal'){
-        const existing=db.all("SELECT * FROM events WHERE day=? AND kind='rehearsal'",event.day);
+        const existing=db.all("SELECT * FROM events WHERE day=?",event.day);
         const clash=playerConflict(sharedPlayers(db,event),event,existing);
         if(clash)fail(400,clash.reason);
-        if([1,2,3,4,5].includes(new Date(event.day).getUTCDay())&&new Set([...existing.map(e=>e.channel),channel]).size>3)
+        if([1,2,3,4,5].includes(new Date(event.day).getUTCDay())&&new Set([...existing.filter(e=>e.kind==='rehearsal').map(e=>e.channel),channel]).size>3)
           fail(400,'평일은 하루 최대 3팀까지 편성할 수 있습니다.');
       }
       return {id:insertEvent(db,event)};});
@@ -622,7 +622,7 @@ function registerAdmin({get,post,id,db}) {
     const groups=new Map(),accepted=[];
     for(const e of result.entries){
       if(!groups.has(e.channel))groups.set(e.channel,sharedPlayers(db,e));
-      const conflict=playerConflict(groups.get(e.channel),e,[...events.filter(x=>x.kind==='rehearsal'),...accepted]);
+      const conflict=playerConflict(groups.get(e.channel),e,[...events,...accepted,...result.entries.filter(x=>x.day===e.day&&x.start!==e.start)]);
       if(conflict)result.conflicts.push(conflict);
       else accepted.push(e);
     }

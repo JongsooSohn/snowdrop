@@ -189,8 +189,8 @@ import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js'
       if(token!==renderVersion || !byId(target)) return;
       const events=cal.mine&&!channel?raw.filter(e=>account.channels.some(c=>c.id===e.channel&&c.kind==='team'&&c.membership)):raw;
       const mine=events.filter(e=>e.kind==='rehearsal'&&account.channels.some(c=>c.membership&&c.id===e.channel));
-      const agenda=mine.length?mine.map(e=>practiceLink(e,'합주')).join(''):'';
-      byId(target).innerHTML=rangeNav(cal.mode,from,until,channel,cal.mine)+agenda+(cal.mode==='week'&&!channel?(agenda?'<details class="board-choice"><summary>전체 주간표</summary>'+roomBoard(days,events)+'</details>':roomBoard(days,events))+(account.user.role==='admin'?'<details><summary>등록 일정 관리</summary>'+calendarGrid(days,events,true)+'</details>':''):calendarGrid(days,events,account.user.role==='admin'));
+      const agenda=mine.length&&cal.mode==='week'?mine.map(e=>practiceLink(e,'합주')).join(''):'';
+      byId(target).innerHTML=rangeNav(cal.mode,from,until,channel,cal.mine)+agenda+(cal.mode==='week'&&!channel?(agenda?'<details class="board-choice"'+(matchMedia('(min-width:850px)').matches?' open':'')+'><summary>'+(cal.mine?'내 팀 주간표':'전체 주간표')+'</summary>'+roomBoard(days,events)+'</details>':roomBoard(days,events))+(account.user.role==='admin'?'<details><summary>등록 일정 관리</summary>'+calendarGrid(days,events,true)+'</details>':''):calendarGrid(days,events,account.user.role==='admin'));
     };
     show(await page(path,{showCached:show,ttl:20_000}));
   }
@@ -397,7 +397,9 @@ import { roomBoard,practiceWeek,adminView,memberTools,states } from './admin.js'
     else if(view.name==='calendar'){
       memberContent(user,'calendar',heading('합주 일정')+'<section id="my-practice"></section><div id="calendar"></div>');
       await Promise.all([renderCalendar('calendar',0,token),page('/calendar/upcoming',{ttl:30_000}).then(events=>{
-        if(token===renderVersion&&events.some(e=>e.day))byId('my-practice').innerHTML='<h2>다음 내 합주</h2>'+events.filter(e=>e.day).map(e=>practiceLink(e,'예정')).join('');
+        const {from,until}=dates();
+        const upcoming=events.filter(e=>e.day&&(cal.mode!=='week'||e.day<from||e.day>until));
+        if(token===renderVersion&&upcoming.length)byId('my-practice').innerHTML='<h2>다음 내 합주</h2>'+upcoming.map(e=>practiceLink(e,'예정')).join('');
       })]);
     } else if(view.name==='songs'){
       const currentFeed=view.feed;

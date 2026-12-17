@@ -533,6 +533,48 @@ try {
   await staffMobile.getByRole('button',{name:'투표 종료 및 연습곡 확정'}).click();
   await staffMobile.getByRole('heading',{name:'연습곡 1곡'}).waitFor();
   await staffMobile.close();
+  // Interrupt the 44th original once. Verified files must not be sent again.
+  const batchTeam=(await post('/admin/channels',{name:'보관 검증팀',kind:'team'})).id;
+  await post('/channels/'+batchTeam+'/members',{person:person.id});
+  const batchFeed=(await memberGet('/session')).channels.find(c=>c.id===batchTeam).feeds[0].id;
+  const counts=new Map();
+  await mobile.route('**/api/albums/*/data/**',async route=>{
+    const path=new URL(route.request().url()).pathname;
+    const parts=path.split('/');
+    if(parts.at(-1)==='1'){
+      const index=Number(parts.at(-2));
+      counts.set(index,(counts.get(index)??0)+1);
+      if(index===43&&counts.get(index)===1)return route.fulfill({status:503,json:{error:'재시도 검증'}});
+    }
+    await route.continue();
+  });
+  await mobile.goto(origin+'/?batch-test#/channels/'+batchTeam+'/chat');
+  await dialog.getByLabel('메시지',{exact:true}).fill('합주 100장 검증');
+  await dialog.locator('[data-picker=visual]').setInputFiles(Array.from({length:100},(_,i)=>({name:'합주-'+i+'.gif',mimeType:'image/gif',buffer:gif})));
+  await dialog.locator('.album-scope').waitFor();
+  await dialog.getByLabel('피드로 보내기').check();
+  await dialog.getByRole('button',{name:'전송'}).click();
+  await mobile.locator('#chat-log').getByText('합주 100장 검증',{exact:true}).waitFor({timeout:90000});
+  assert.equal(counts.size,100);
+  assert.equal(counts.get(43),2);
+  assert.equal([...counts.values()].reduce((x,y)=>x+y,0),101);
+  const batch=(await memberGet('/feed/'+batchFeed)).items;
+  assert.equal(batch.length,1);
+  assert.deepEqual(batch[0].media.map(m=>m.name),Array.from({length:100},(_,i)=>'합주-'+i+'.gif'));
+  await post('/channels/'+batchTeam+'/members',{person:person.id,action:'remove'});
+  await mobile.goto(origin+'/#/account');await mobile.reload();
+  await mobile.getByText('기기에 기록과 원본 100개 저장 완료',{exact:true}).waitFor({timeout:60000});
+  await mobile.context().setOffline(true);
+  try{
+    await mobile.getByRole('link',{name:/보관 검증팀/}).click();
+    await mobile.waitForFunction(()=>document.querySelector('img[alt="합주-0.gif"]')?.src.startsWith('blob:'));
+    const original=await mobile.evaluate(async()=>{
+      const url=document.querySelector('img[alt="합주-0.gif"]').src;
+      return Array.from(new Uint8Array(await (await fetch(url)).arrayBuffer()));
+    });
+    assert.deepEqual(original,Array.from(gif));
+  }finally{await mobile.context().setOffline(false);}
+  console.log('Archive verified: 100 originals, one forced retry, one published album and offline byte comparison.');
   const {code}=await post('/recovery-code',{password:'test-only-operations-password',person:person.id});
   await post('/recover',{email:person.email,code,password:'new-test-only-password'});
   const replay=await admin.post('/api/recover',{data:{email:person.email,code,password:'replayed-test-password'}});

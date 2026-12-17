@@ -1,3 +1,4 @@
+import {slots} from './schedule.mjs';
 import {channelAccess,visiblePost} from './community.mjs';
 import {integer,text,fail,httpsUrl,list} from './validation.mjs';
 
@@ -81,6 +82,9 @@ export function playerConflict(group,entry,events) {
   const overlap=events.find(e=>e.day===entry.day && e.start<entry.finish && e.finish>entry.start &&
     group.some(team=>team.channel===e.channel));
   if(!overlap)return null;
+  const alternative=slots(new Date(entry.day).getUTCDay()).find(start=>start!==entry.start&&!events.some(e=>
+    e.day===entry.day&&e.start<start+120&&e.finish>start&&(e.channel===entry.channel||e.room===entry.room||group.some(t=>t.channel===e.channel))));
   return {day:entry.day,start:entry.start,team:entry.title,
-    reason:group.find(team=>team.channel===overlap.channel).name+' 팀과 같은 회원이 있습니다. 다른 시간을 선택해 주세요.'};
+    reason:group.find(team=>team.channel===overlap.channel).name+' 팀과 같은 회원이 있습니다. '+
+      (alternative?'대안 · '+Math.floor(alternative/60)+'시 '+entry.room:'다른 시간을 선택해 주세요.')};
 }

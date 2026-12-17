@@ -65,7 +65,11 @@ public final class MainActivity extends Activity {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri target = request.getUrl();
                 if (sameOrigin(target)) return false;
-                if (request.isForMainFrame() && request.hasGesture() && "https".equalsIgnoreCase(target.getScheme())) {
+                // Legacy catalog links open in the external browser only.
+                boolean intermuz = "http".equalsIgnoreCase(target.getScheme())
+                        && ("www.intermuz.com".equalsIgnoreCase(target.getAuthority()) || "intermuz.com".equalsIgnoreCase(target.getAuthority()))
+                        && "/shp/Prod/ProdOfMusc".equals(target.getPath());
+                if (request.isForMainFrame() && request.hasGesture() && ("https".equalsIgnoreCase(target.getScheme()) || intermuz)) {
                     try { startActivity(new Intent(Intent.ACTION_VIEW, target)); }
                     catch (ActivityNotFoundException ignored) { toast("링크를 열 수 없습니다."); }
                 }

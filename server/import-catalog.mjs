@@ -1,5 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
 import { resolve } from 'node:path';
+import { sheetSources } from './catalog-source.mjs';
 import { openDatabase } from './db.mjs';
 
 const [source, destination] = process.argv.slice(2);
@@ -23,6 +24,7 @@ try {
         catch {return false;}
       })??'';
       const metadata={
+        sources:sheetSources(sources),
         parts:[...new Set(JSON.parse(row.parts_json).flatMap((available,index)=>available&&schema[index]?[schema[index]]:[]))],
         origin:row.origin,year:row.release_year,mood:row.mood,summary:String(profile.summary??''),
         notes:JSON.parse(row.instrument_notes_json),vocals:JSON.parse(row.vocals_json),

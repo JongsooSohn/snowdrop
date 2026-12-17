@@ -131,3 +131,36 @@ test('practice decisions, membership overlaps and linked receipts',async()=>{
   await admin('/admin/dues',{data:{...receipt,paid:false,link:false}});
   assert.equal((await entries()).reduce((s,l)=>s+l.amount,0),0);
 });
+
+test('catalog forwards repeated filters and updates sources without replacing a saved song',async t=>{
+  const admin=client();
+  await admin('/login',{data:{email:'ops@example.test',password:'test-only-operations-password'}});
+  const song={title:'별빛',artist:'테스트 밴드'};
+  const {body:{id}}=await admin('/songs',{data:song});
+  await admin('/songs/'+id+'/star',{data:{enabled:true}});
+  await admin('/songs/'+id+'/reviews',{data:{text:'합주 후보'}});
+  const akbo='https://www.akbobada.com/musicDetail.html?musicID=10039';
+  const intermuz='http://www.intermuz.com/shp/Prod/ProdOfMusc?muscId=1002970';
+  const sources=[{name:'Akbobada',url:akbo},{url:'javascript:alert(1)'},{url:'https://www.intermuz.com.invalid/'}];
+  const fetchLocal=globalThis.fetch;
+  let params;
+  t.mock.method(globalThis,'fetch',async(url,init)=>{
+    const target=new URL(url);
+    if(target.origin!=='https://band-song-helper.pages.dev')return fetchLocal(url,init);
+    params=target.searchParams;
+    return Response.json({songs:[{...song,id:10039,sources}],total:1});
+  });
+  const result=(await admin('/catalog?genre=rock&genre=pop&genre=rock&keyboard=no&vocal=unknown')).body;
+  assert.deepEqual(params.getAll('genre'),['rock','pop']);
+  assert.equal(params.get('baseBand'),'true');
+  assert.equal(params.get('keyboard'),'no');
+  assert.equal(params.get('vocal'),'unknown');
+  assert.deepEqual(result.items[0].metadata.sources,[{name:'악보바다',url:akbo}]);
+  sources.push({name:'Intermuz',url:intermuz});
+  await admin('/catalog?baseBand=false');
+  assert.equal(params.get('baseBand'),'false');
+  const [saved]=(await admin('/songs?only=starred')).body.items;
+  assert.equal(saved.id,id);
+  assert.deepEqual(saved.metadata.sources,[{name:'악보바다',url:akbo},{name:'인터뮤즈',url:intermuz}]);
+  assert.equal((await admin('/songs/'+id+'/reviews')).body[0].body,'합주 후보');
+});

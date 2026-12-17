@@ -460,7 +460,8 @@ export function createApi(db, config) {
     if(current?.id!==user.id||current.status!=='active')fail(403,'활동 중인 회원만 이용할 수 있습니다.');
     const items=db.transaction(()=>result.items.map(item=>{
       db.run(`INSERT INTO songs(title,artist,genre,difficulty,url,metadata) VALUES(?,?,?,?,?,?)
-        ON CONFLICT(title,artist) DO UPDATE SET metadata=excluded.metadata WHERE songs.metadata='{}'`,item.title,item.artist,item.genre,item.difficulty,'',JSON.stringify(item.metadata));
+        ON CONFLICT(title,artist) DO UPDATE SET metadata=json_patch(songs.metadata,excluded.metadata)
+        WHERE json_extract(songs.metadata,'$.sources') IS NOT json_extract(excluded.metadata,'$.sources')`,item.title,item.artist,item.genre,item.difficulty,'',JSON.stringify(item.metadata));
       const saved=db.one(`SELECT s.id, EXISTS(SELECT 1 FROM song_stars st WHERE st.song=s.id AND st.person=?) AS starred
         FROM songs s WHERE s.title=? AND s.artist=?`,user.id,item.title,item.artist);
       return {...item,...saved};

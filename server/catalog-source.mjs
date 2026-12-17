@@ -1,5 +1,5 @@
 const CATALOG_ORIGIN = 'https://band-song-helper.pages.dev';
-const TEXT_KEYS = ['q','genre','mood'];
+const TEXT_KEYS = ['q','mood'];
 const OPTIONS = {
   origin: ['any','korean','foreign','unknown'],
   vocal: ['any','male','female','duet','unknown'],
@@ -13,6 +13,22 @@ const boundedString = (value, max) => typeof value === 'string' ? value.trim().s
 const boundedList = (value, count = 12) => Array.isArray(value) ? value.filter(x=>typeof x==='string').slice(0,count).map(x=>boundedString(x,70)).filter(Boolean) : [];
 const positive = (value,max) => Number.isInteger(value)&&value>0&&value<=max?value:null;
 
+// Preserve the original catalog's per-provider IDs. Intermuz also publishes HTTP links.
+function sheetSources(values) {
+  const sources = new Map();
+  for (const source of Array.isArray(values) ? values.slice(0,20) : []) {
+    if (typeof source?.url !== 'string'||source.url.length>2048) continue;
+    let url;
+    try { url=new URL(source.url); } catch { continue; }
+    if (url.username||url.password||url.port) continue;
+    const host=url.hostname.replace(/^www\./,'');
+    const name=host==='akbobada.com'?'악보바다':host==='intermuz.com'?'인터뮤즈':'';
+    if (!name || !(url.protocol==='https:' || (url.protocol==='http:' && host==='intermuz.com' && url.pathname==='/shp/Prod/ProdOfMusc'))) continue;
+    sources.set(url.href,{name,url:url.href});
+  }
+  return [...sources.values()];
+}
+
 function cleanSong(raw) {
   if (!positive(raw?.id,Number.MAX_SAFE_INTEGER)) return null;
   const title = boundedString(raw.title,180), artist = boundedString(raw.artist,180);
@@ -21,7 +37,7 @@ function cleanSong(raw) {
   const parts = Array.isArray(raw.parts) ? partLabels.filter((_,i)=>raw.parts[i]===true||raw.parts[i]===1) : [];
   const difficulty = typeof raw.profile?.difficulty==='number'?String(raw.profile.difficulty):boundedString(raw.profile?.difficulty,55);
   return {id:raw.id,title,artist,genre:genres.join(' · '),difficulty,
-    metadata:{genres,parts,origin:raw.origin==='K'||raw.origin==='F'?raw.origin:'',
+    metadata:{genres,parts,sources:sheetSources(raw.sources),origin:raw.origin==='K'||raw.origin==='F'?raw.origin:'',
       year:positive(raw.releaseYear,2100),bpm:positive(raw.bpm,350),moods:boundedList(raw.moodTags,5),
       summary:boundedString(raw.profile?.summary,280)}};
 }
@@ -31,13 +47,15 @@ function catalogRequest(input) {
     const value=boundedString(input.get(key),key==='q'?90:60);
     if(value)u.searchParams.set(key,value);
   }
+  const genres = new Set(boundedList(input.getAll('genre'),140));
+  for(const genre of genres)u.searchParams.append('genre',genre);
   for(const [key,allowed] of Object.entries(OPTIONS)){
     const value=input.get(key);
     if(allowed.includes(value))u.searchParams.set(key,value);
   }
   u.searchParams.set('page',String(positive(Number(input.get('page')),4000)??1));
   u.searchParams.set('limit','20');
-  u.searchParams.set('baseBand',input.get('baseBand')==='true'?'true':'false');
+  u.searchParams.set('baseBand',input.get('baseBand')==='false'?'false':'true');
   return u;
 }
 async function catalogFetch(u,timeout){
@@ -69,4 +87,4 @@ async function getCatalogOptions(){
   catalogOptions={updated:Date.now(),data};
   return data;
 }
-export { getCatalog, getCatalogOptions };
+export { getCatalog, getCatalogOptions, sheetSources };
